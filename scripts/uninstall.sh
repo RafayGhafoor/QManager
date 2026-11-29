@@ -771,6 +771,11 @@ remove_config() {
         rm -f /usrdata/qmanager/data_used.json /usrdata/qmanager/data_used.json.*
         info "Removed Data Used counter"
     fi
+    # Daily buckets of the same counter (closed days, dashboard v4).
+    if [ -f /usrdata/qmanager/data_used_daily.txt ]; then
+        rm -f /usrdata/qmanager/data_used_daily.txt /usrdata/qmanager/data_used_daily.txt.*
+        info "Removed Data Used daily totals"
+    fi
 }
 
 # --- Summary -----------------------------------------------------------------
