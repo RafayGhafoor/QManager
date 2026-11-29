@@ -270,7 +270,9 @@ export function SignalStatusCard({
           measurement instead of on a silent slot. */}
       <TickGroup>
         <motion.dl
-          className="grid gap-1.5"
+          // `minmax(0,1fr)`: an auto track sizes to the widest row's min-content,
+          // and a card narrower than that spilled its rows past its own padding.
+          className="grid grid-cols-[minmax(0,1fr)] gap-1.5"
           // Variants only, no initial/animate: this cascade INHERITS the
           // page-wide clock in home-component.tsx. Declaring its own would
           // detach it and start a second clock, which is the defect the
@@ -364,7 +366,7 @@ export function SignalStatusCard({
                   // colour is the `quick` clock; only containers get `standard`.
                   <dd
                     className={cn(
-                      "m-0 flex items-center gap-2.5 transition-colors duration-(--duration-quick) ease-quick",
+                      "m-0 flex items-center gap-2.5 @max-xs/card:gap-1.5 transition-colors duration-(--duration-quick) ease-quick",
                       ROW.VALUE,
                       valueColor,
                     )}
@@ -386,7 +388,10 @@ export function SignalStatusCard({
                         40px — measured on the rendered node, not read off the
                         class string. */}
                     {isMeasurement && (
-                      <div className={LANE} aria-hidden="true">
+                      <div
+                        className={cn(LANE, "@max-xs/card:w-8")}
+                        aria-hidden="true"
+                      >
                         <MetricBar
                           value={rowPercent}
                           max={100}
@@ -411,7 +416,9 @@ export function SignalStatusCard({
                         width — an ARFCN is longer than "8 dB" and must not be
                         clipped to match it. */}
                     <span
-                      className={cn(isMeasurement && "w-[4.75rem] text-right")}
+                      className={cn(
+                        isMeasurement && "w-[4.75rem] text-right @max-xs/card:w-16",
+                      )}
                     >
                       {/* Keyed on the rendered string rather than `rawValue`: the
                           quality thresholds mean a raw RSRP can drift by a tenth

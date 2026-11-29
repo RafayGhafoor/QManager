@@ -107,7 +107,7 @@ export function DataUsedRow() {
             <Button
               variant="ghost"
               size="icon-xs"
-              className="-my-0.5 -mr-2 text-on-surface-variant"
+              className="-my-0.5 -mr-2 text-on-surface-variant pointer-coarse:after:absolute pointer-coarse:after:top-1/2 pointer-coarse:after:left-1/2 pointer-coarse:after:size-11 pointer-coarse:after:-translate-x-1/2 pointer-coarse:after:-translate-y-1/2"
               aria-label={t("data_used.expand_aria")}
               aria-haspopup="dialog"
               onClick={() => {
