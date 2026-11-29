@@ -60,7 +60,7 @@ st_now() { echo "$NOW"; }
 
 # a running test (live pid whose cmdline names speedtest)
 mkdir -p "$T/hold"; printf '#!/bin/sh\nsleep 60\n' > "$T/hold/speedtest_hold"
-dash "$T/hold/speedtest_hold" &
+"$ST_TEST_SH" "$T/hold/speedtest_hold" &
 hold=$!
 echo "$hold" > "$ST_DIR/pid"
 eq "test running" "$(st_sched_decide)" "skip running"
