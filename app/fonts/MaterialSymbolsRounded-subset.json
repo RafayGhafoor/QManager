@@ -46,6 +46,8 @@
     "help",
     "history",
     "home",
+    "hourglass_empty",
+    "hourglass_top",
     "hub",
     "info",
     "layers",
@@ -60,6 +62,7 @@
     "mark_email_unread",
     "memory",
     "monitor",
+    "monitoring",
     "more_horiz",
     "more_vert",
     "my_location",
@@ -67,6 +70,7 @@
     "notifications",
     "open_in_full",
     "open_in_new",
+    "pause",
     "percent",
     "person",
     "pets",
@@ -86,6 +90,7 @@
     "science",
     "search",
     "send",
+    "sensors",
     "settings",
     "settings_backup_restore",
     "settings_ethernet",
@@ -109,8 +114,11 @@
     "speed",
     "sports_esports",
     "stacked_line_chart",
+    "stacks",
     "support",
     "swap_horiz",
+    "sync",
+    "sync_problem",
     "terminal",
     "thermostat",
     "timeline",
@@ -127,6 +135,6 @@
     "wifi_tethering_off",
     "work"
   ],
-  "bytes": 45688,
-  "sha256": "92e3f890a03ca1c8351a20a1ef647a4501b089d6d27af3be4aa59d9bf026a112"
+  "bytes": 48296,
+  "sha256": "8c4607b628f3d845f81e35435b27be981a20218ebb9763e118e9c43792e0b1ec"
 }

@@ -93,6 +93,8 @@ export const MATERIAL_SYMBOL_NAMES = [
   // answer other questions on the dashboard (bearer down, uptime).
   "history",
   "home",
+  "hourglass_empty",
+  "hourglass_top",
   // NetBird's sidebar row. Tailscale already wears vpn_lock; a mesh of nodes
   // is what NetBird is.
   "hub",
@@ -117,6 +119,7 @@ export const MATERIAL_SYMBOL_NAMES = [
   "mark_email_unread",
   "memory",
   "monitor",
+  "monitoring",
   "more_horiz",
   "more_vert",
   "my_location",
@@ -124,6 +127,7 @@ export const MATERIAL_SYMBOL_NAMES = [
   "notifications",
   "open_in_full",
   "open_in_new",
+  "pause",
   "percent",
   "person",
   "pets",
@@ -143,6 +147,7 @@ export const MATERIAL_SYMBOL_NAMES = [
   "science",
   "search",
   "send",
+  "sensors",
   "settings",
   "settings_backup_restore",
   "settings_ethernet",
@@ -172,8 +177,11 @@ export const MATERIAL_SYMBOL_NAMES = [
   "speed",
   "sports_esports",
   "stacked_line_chart",
+  "stacks",
   "support",
   "swap_horiz",
+  "sync",
+  "sync_problem",
   "terminal",
   // The Overview splash's `normal` temperature band. Temperature previously
   // only spoke when something was wrong — `warning` and `priority_high` and

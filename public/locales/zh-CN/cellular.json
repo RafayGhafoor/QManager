@@ -2807,5 +2807,170 @@
     "error": {
       "read": "无法读取归档。请检查轮询服务是否在运行，然后刷新。"
     }
+  },
+  "live_metrics": {
+    "page": {
+      "title": "实时射频",
+      "description": "每秒更新的无线电读数，用于调整天线、频段和摆放位置。"
+    },
+    "controls": {
+      "window_aria": "时间窗口",
+      "w1": "1 分钟",
+      "w5": "5 分钟",
+      "w10": "10 分钟",
+      "pause": "暂停",
+      "resume": "继续",
+      "clear": "清除"
+    },
+    "status": {
+      "live": "实时",
+      "stale": "未更新",
+      "modem_busy": "调制解调器忙",
+      "paused": "已暂停",
+      "hidden": "标签页已隐藏",
+      "connecting": "正在连接",
+      "unavailable": "不可用"
+    },
+    "banner": {
+      "stale": "读数已停止到达，显示的是最后的数值。",
+      "busy": "调制解调器正忙于其他任务，读数将自动恢复。",
+      "unavailable": "此设备不支持实时读数。",
+      "paused_empty": "已暂停。点击继续开始读取。",
+      "hidden_empty": "此标签页在后台时读数会暂停。",
+      "no_radio": "调制解调器当前没有可读取的服务。"
+    },
+    "rat": {
+      "lte": "LTE",
+      "nr": "5G NR"
+    },
+    "state": {
+      "CONNECT": "已连接",
+      "NOCONN": "空闲",
+      "SEARCH": "正在搜索",
+      "LIMSRV": "有限服务"
+    },
+    "header": {
+      "title": "服务小区",
+      "description": "调制解调器当前驻留的小区以及实时数据速率。",
+      "endc": "EN-DC",
+      "lte_anchor": "LTE 锚点",
+      "nr_cell": "5G NR 小区",
+      "pci": "PCI",
+      "earfcn": "EARFCN",
+      "arfcn": "ARFCN",
+      "bandwidth": "带宽",
+      "dl_now": "当前下载",
+      "dl_peak": "下载峰值",
+      "ul_now": "当前上传",
+      "ul_peak": "上传峰值"
+    },
+    "throughput": {
+      "title": "吞吐量",
+      "description": "连接上每秒的下载和上传速率。",
+      "download": "下载",
+      "upload": "上传"
+    },
+    "prb": {
+      "title": "资源块",
+      "description": "本设备获得的载波资源占比，以及对应的下载速率。",
+      "hint_label": "关于资源块",
+      "hint": "本设备使用的载波资源块占比。无人下载时占比较小只说明请求量少；只有在链路饱和时它才能反映小区的情况。",
+      "in_use": "使用中的资源块",
+      "share": "载波占比",
+      "count": "资源块"
+    },
+    "radio": {
+      "lte_title": "LTE 锚点",
+      "lte_description": "4G 链路的信号、信道质量和上行情况。",
+      "nr_title": "5G NR",
+      "nr_description": "5G 链路的信号、信道质量和上行情况。",
+      "tx_title": "发射功率",
+      "tx_pusch": "数据 (PUSCH)",
+      "tx_pucch": "控制 (PUCCH)",
+      "tx_srs": "探测 (SRS)",
+      "tx_prach": "随机接入 (PRACH)"
+    },
+    "charts": {
+      "rsrp": "RSRP",
+      "rsrq": "RSRQ",
+      "sinr": "SINR",
+      "cqi": "CQI",
+      "rank": "秩",
+      "dl_mcs": "下行 MCS",
+      "ul_mcs": "上行 MCS",
+      "tx_pusch": "发射功率（数据）",
+      "no_reading": "此窗口内没有读数"
+    },
+    "timing": {
+      "title": "时间提前量与路径损耗",
+      "description": "根据时间提前量估算到小区的距离，以及 5G 路径损耗。",
+      "hint_label": "关于距离估算",
+      "hint": "根据调制解调器上报的时间提前量计算出的单程自由空间距离。它按步进变化（LTE 约 78 米，子载波间隔更宽的 5G 更精细），因此仅供估算。",
+      "lte_ta": "LTE 时间提前量",
+      "lte_distance": "LTE 距离（估算）",
+      "nr_ta": "5G 时间提前量",
+      "nr_distance": "5G 距离（估算）",
+      "nr_resolution": "5G 步进大小",
+      "pathloss": "5G 路径损耗",
+      "distance_chart": "估算距离"
+    },
+    "beams": {
+      "title": "波束与小区",
+      "description": "调制解调器能收到的 5G 小区及其各个波束。",
+      "hint_label": "关于波束",
+      "hint": "5G 小区会发送多个窄波束。调制解调器会上报它能测量到的每个波束；服务小区是当前连接的那个。",
+      "empty": "暂无波束读数。",
+      "cells_title": "检测到的小区（{{count}}）",
+      "beams_title": "波束（{{count}}）",
+      "best": "最佳 RSRP",
+      "count": "波束数",
+      "role": "角色",
+      "serving": "服务",
+      "neighbour": "邻区",
+      "beam": "波束"
+    },
+    "carriers": {
+      "title": "载波",
+      "description": "当前使用的所有分量载波。",
+      "empty": "暂无载波读数。",
+      "carrier": "载波",
+      "primary": "主载波",
+      "secondary": "辅载波",
+      "band": "频段",
+      "channel": "信道",
+      "rssi": "RSSI"
+    },
+    "antennas": {
+      "title": "天线",
+      "description": "每个接收天线上的信号。同一小区的天线读数应相互接近。",
+      "empty": "暂无各天线读数。",
+      "below": "比最强的低 {{db}} dB",
+      "verdict_ok": "天线均衡",
+      "verdict_warning": "有天线比其他天线弱，建议检查其线缆。",
+      "verdict_destructive": "有天线远弱于其他天线，请检查其线缆。",
+      "verdict_unknown": "读数不足，无法比较天线"
+    },
+    "distributions": {
+      "title": "分布",
+      "description": "这段时间的分布：各数值所占的时间比例。",
+      "n": "n = {{count}}",
+      "sinr_mcs": "SINR 与下行 MCS（{{rat}}）",
+      "prb_dl": "资源块与下载速率"
+    },
+    "efficiency": {
+      "title": "频谱效率",
+      "description": "当前调制方式和层数理论上能承载的速率与实际速率的对比。仅为估算。",
+      "hint_label": "关于此估算",
+      "hint": "根据调制解调器上报的调制方式、层数和载波带宽，按标准表格计算，并对时分频段假定了一个下行占比。网络的调度情况未知，因此实测速率低于估算值是正常的。",
+      "ceiling": "估算上限",
+      "measured_now": "当前实测",
+      "measured_peak": "实测峰值",
+      "radio": "制式",
+      "layers": "层数",
+      "carrier_prb": "载波资源块",
+      "estimate": "估算上限",
+      "per_hz": "效率",
+      "note": "仅为估算：假定载波的所有资源块都分配给本设备，并对时分频段假定典型的下行占比。"
+    }
   }
 }

@@ -1,6 +1,6 @@
 "use client";
 
-import { useId } from "react";
+import { useId, type ReactElement } from "react";
 import {
   Area,
   Bar,
@@ -117,6 +117,20 @@ export interface HistoryChartProps extends ChartFrame {
   ariaLabel: string;
   className?: string;
   notes?: (row: ChartRow) => TooltipNote[];
+  /**
+   * Live charts (`/cellular/live-metrics`) override three things and nothing
+   * else: the crosshair group, how the x axis is labelled (seconds, not
+   * minutes) and the tooltip. All optional: the history page passes none.
+   */
+  live?: LiveChartOptions;
+}
+
+export interface LiveChartOptions {
+  syncId: string;
+  /** Hover-match tolerance, ms. */
+  syncToleranceMs: number;
+  formatTick: (ms: unknown) => string;
+  tooltip: ReactElement;
 }
 
 export function HistoryChart({
@@ -135,11 +149,15 @@ export function HistoryChart({
   ariaLabel,
   className = CHART_BOX,
   notes,
+  live,
 }: HistoryChartProps) {
   const { t } = useTranslation("cellular");
   const gradientId = useId().replace(/:/g, "");
-  const lineMotion = useChartSeriesMotion();
+  const seriesMotion = useChartSeriesMotion();
   const barMotion = useChartBarMotion();
+  // A live series retargets every second: an entrance animation per tick would
+  // never settle, so a live chart draws its data as it is.
+  const lineMotion = live ? { ...seriesMotion, isAnimationActive: false } : seriesMotion;
 
   const config: ChartConfig = {};
   for (const item of series) {
@@ -152,7 +170,7 @@ export function HistoryChart({
   const hasRight = series.some((item) => item.axis === "right");
   const decimals = series.some((item) => item.decimals > 0);
 
-  const tick = (ms: unknown) => formatAxisTick(ms, longSpan);
+  const tick = live ? live.formatTick : (ms: unknown) => formatAxisTick(ms, longSpan);
 
   // Per graded line: either a gradient id or one solid colour (flat line).
   const graded = new Map<string, { stroke: string; stops: ReturnType<typeof gradientStops> }>();
@@ -179,8 +197,10 @@ export function HistoryChart({
       <ComposedChart
         data={rows}
         margin={{ top: 8, right: hasRight ? 0 : 12, bottom: 4, left: 0 }}
-        syncId={SYNC_ID}
-        syncMethod={syncNearest(Math.max(60, bucketSec ?? 60) * 1000)}
+        syncId={live ? live.syncId : SYNC_ID}
+        syncMethod={syncNearest(
+          live ? live.syncToleranceMs : Math.max(60, bucketSec ?? 60) * 1000,
+        )}
       >
         <defs>
           {series
@@ -262,12 +282,16 @@ export function HistoryChart({
           isAnimationActive={false}
           cursor={{ stroke: "var(--on-surface-variant)", strokeWidth: 1 }}
           content={
-            <HistoryTooltip
-              series={series}
-              restarts={restarts}
-              bucketSec={bucketSec}
-              notes={notes}
-            />
+            live ? (
+              live.tooltip
+            ) : (
+              <HistoryTooltip
+                series={series}
+                restarts={restarts}
+                bucketSec={bucketSec}
+                notes={notes}
+              />
+            )
           }
         />
 

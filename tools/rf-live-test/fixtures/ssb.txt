@@ -1,0 +1,6 @@
++QNWCFG: "ssb_beam_id",1,6,0,-80,-11,47
++QNWCFG: "ssb_beam_id",1,6,4,-95,-14,47
++QNWCFG: "ssb_beam_id",1,6,5,-92,-13,47
++QNWCFG: "ssb_beam_id",1,6,6,-85,-12,47
++QNWCFG: "ssb_beam_id",1,1,0,-104,-15,45
++QNWCFG: "ssb_beam_id",1,1,2,-110,-18,776

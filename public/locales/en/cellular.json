@@ -2807,5 +2807,170 @@
     "error": {
       "read": "Could not read the archive. Check that the poller is running, then refresh."
     }
+  },
+  "live_metrics": {
+    "page": {
+      "title": "Live RF",
+      "description": "One-second radio readings for tuning antennas, bands and placement."
+    },
+    "controls": {
+      "window_aria": "Time window",
+      "w1": "1 min",
+      "w5": "5 min",
+      "w10": "10 min",
+      "pause": "Pause",
+      "resume": "Resume",
+      "clear": "Clear"
+    },
+    "status": {
+      "live": "Live",
+      "stale": "Not updating",
+      "modem_busy": "Modem busy",
+      "paused": "Paused",
+      "hidden": "Tab hidden",
+      "connecting": "Connecting",
+      "unavailable": "Unavailable"
+    },
+    "banner": {
+      "stale": "Readings stopped arriving. The last values are shown.",
+      "busy": "The modem is busy with another task. Readings resume on their own.",
+      "unavailable": "Live readings are not available on this device.",
+      "paused_empty": "Paused. Resume to start reading.",
+      "hidden_empty": "Readings pause while this tab is in the background.",
+      "no_radio": "The modem has no service to read right now."
+    },
+    "rat": {
+      "lte": "LTE",
+      "nr": "5G NR"
+    },
+    "state": {
+      "CONNECT": "Connected",
+      "NOCONN": "Idle",
+      "SEARCH": "Searching",
+      "LIMSRV": "Limited service"
+    },
+    "header": {
+      "title": "Serving cells",
+      "description": "What the modem is camped on, and the data rate right now.",
+      "endc": "EN-DC",
+      "lte_anchor": "LTE anchor",
+      "nr_cell": "5G NR cell",
+      "pci": "PCI",
+      "earfcn": "EARFCN",
+      "arfcn": "ARFCN",
+      "bandwidth": "Bandwidth",
+      "dl_now": "Download now",
+      "dl_peak": "Download peak",
+      "ul_now": "Upload now",
+      "ul_peak": "Upload peak"
+    },
+    "throughput": {
+      "title": "Throughput",
+      "description": "Download and upload rate on the connection, per second.",
+      "download": "Download",
+      "upload": "Upload"
+    },
+    "prb": {
+      "title": "Resource blocks",
+      "description": "How much of the carrier this device was given, next to the download it got.",
+      "hint_label": "About resource blocks",
+      "hint": "The share of the carrier's resource blocks this device used. While nobody is downloading, a small share only means it asked for little; it says something about the cell only while the link is saturated.",
+      "in_use": "Blocks in use",
+      "share": "Carrier share",
+      "count": "Resource blocks"
+    },
+    "radio": {
+      "lte_title": "LTE anchor",
+      "lte_description": "Signal, channel quality and uplink for the 4G leg.",
+      "nr_title": "5G NR",
+      "nr_description": "Signal, channel quality and uplink for the 5G leg.",
+      "tx_title": "Transmit power",
+      "tx_pusch": "Data (PUSCH)",
+      "tx_pucch": "Control (PUCCH)",
+      "tx_srs": "Sounding (SRS)",
+      "tx_prach": "Random access (PRACH)"
+    },
+    "charts": {
+      "rsrp": "RSRP",
+      "rsrq": "RSRQ",
+      "sinr": "SINR",
+      "cqi": "CQI",
+      "rank": "Rank",
+      "dl_mcs": "Download MCS",
+      "ul_mcs": "Upload MCS",
+      "tx_pusch": "Transmit power (data)",
+      "no_reading": "No reading in this window"
+    },
+    "timing": {
+      "title": "Timing and path loss",
+      "description": "Estimated distance to the cell from timing advance, and the 5G path loss.",
+      "hint_label": "About the distance estimate",
+      "hint": "A one-way, free-space distance worked out from the timing advance the modem reports. It moves in steps (about 78 m on LTE, finer on 5G at wider sub-carrier spacing), so treat it as an estimate.",
+      "lte_ta": "LTE timing advance",
+      "lte_distance": "LTE distance (estimate)",
+      "nr_ta": "5G timing advance",
+      "nr_distance": "5G distance (estimate)",
+      "nr_resolution": "5G step size",
+      "pathloss": "5G path loss",
+      "distance_chart": "Estimated distance"
+    },
+    "beams": {
+      "title": "Beams and cells",
+      "description": "The 5G cells the modem can hear, and each cell's beams.",
+      "hint_label": "About beams",
+      "hint": "A 5G cell sends several narrow beams. The modem reports each beam it can measure; the serving cell is the one it is connected to.",
+      "empty": "No beam readings yet.",
+      "cells_title": "Cells detected ({{count}})",
+      "beams_title": "Beams ({{count}})",
+      "best": "Best RSRP",
+      "count": "Beams",
+      "role": "Role",
+      "serving": "Serving",
+      "neighbour": "Neighbour",
+      "beam": "Beam"
+    },
+    "carriers": {
+      "title": "Carriers",
+      "description": "Every component carrier in use.",
+      "empty": "No carrier readings yet.",
+      "carrier": "Carrier",
+      "primary": "Primary",
+      "secondary": "Secondary",
+      "band": "Band",
+      "channel": "Channel",
+      "rssi": "RSSI"
+    },
+    "antennas": {
+      "title": "Antennas",
+      "description": "Signal on each receive antenna. Antennas on the same cell should track each other.",
+      "empty": "No per-antenna readings yet.",
+      "below": "{{db}} dB below the best",
+      "verdict_ok": "Antennas balanced",
+      "verdict_warning": "An antenna is weaker than the others. Worth checking its cable.",
+      "verdict_destructive": "An antenna is far weaker than the others. Check its cable.",
+      "verdict_unknown": "Not enough readings to compare antennas"
+    },
+    "distributions": {
+      "title": "Distributions",
+      "description": "How the window was spent: the share of time at each value.",
+      "n": "n = {{count}}",
+      "sinr_mcs": "SINR against download MCS ({{rat}})",
+      "prb_dl": "Resource blocks against download rate"
+    },
+    "efficiency": {
+      "title": "Spectral efficiency",
+      "description": "What the link's current modulation and layers could carry, against what it did. An estimate.",
+      "hint_label": "About this estimate",
+      "hint": "Worked out from the modulation, layers and carrier width the modem reports, using the standard's tables, with an assumed downlink share on time-split bands. The network's scheduling is not known, so a measured rate below it is normal.",
+      "ceiling": "Estimated ceiling",
+      "measured_now": "Measured now",
+      "measured_peak": "Measured peak",
+      "radio": "Radio",
+      "layers": "Layers",
+      "carrier_prb": "Carrier blocks",
+      "estimate": "Estimated ceiling",
+      "per_hz": "Efficiency",
+      "note": "Estimate only: it assumes every block of the carrier goes to this device and a typical downlink share on time-split bands."
+    }
   }
 }

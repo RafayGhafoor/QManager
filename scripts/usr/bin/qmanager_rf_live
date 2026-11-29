@@ -1,0 +1,621 @@
+#!/bin/sh
+# =============================================================================
+# qmanager_rf_live - lease-gated 1 Hz RF sampler for /cellular/live-metrics
+# =============================================================================
+# Started (detached) by cellular/rf_live.sh when the page renews its lease and no
+# sampler is running. Every second it reads the radio's own measurement reports
+# through qcmd, composes ONE JSON snapshot with a single awk pass and renames it
+# into place, so the CGI (and through it the page) always reads a whole file.
+# It exits by itself ten seconds after the last lease renewal: a closed tab, a
+# lost network or a suspended laptop can never leave a 1 Hz AT reader behind.
+#
+# READ-ONLY. Every command below is a query. No AT set command is ever issued
+# (no AT+QCAINFO=1, no AT+QNWCFG=<key>,<value>), and NEVER any *_mimo_layers key:
+# it is a firmware hazard in the wrong RAT. See docs/features/rf-live.md.
+#
+# Runtime files (root-only run dir, 0700):
+#   rf_live.lease   one line: /proc/uptime integer seconds, written by the CGI
+#   rf_live.pid     this daemon's pid
+#   rf_live.lock    flock target, held for the daemon's whole life (singleton)
+# Published (world-readable, written by root only, by rename):
+#   /tmp/qmanager_rf_live.json   the snapshot; removed when the daemon exits
+#
+# Cadence: every tick reads the serving cell plus the fast L1 group (CSI, MCS,
+# TX power, RRC, PRB, modem throughput); every 3rd tick adds the slow group
+# (carrier list, per-antenna RSRP, SSB beams, timing advance, path loss). The
+# slow group's last reply is re-parsed every tick, so a snapshot is always
+# complete and `slow_mono` says how old its slow half is.
+#
+# Gates, same spirit as the poller's l1_stats: the L1 reads are skipped on the
+# tick where the RAT or a serving PCI changed (a handover is when measurement
+# reports and the baseband are least settled), and a busy / scanning modem
+# backs the loop off to one read every two seconds.
+#
+# TEST HOOKS: with RF_LIVE_TEST=1 the paths and the AT command can be redirected
+# through RF_RUN_DIR, RF_OUT, RF_QCMD, RF_UPTIME, RF_SYS_NET, RF_PROC_ROUTE,
+# RF_MAX_TICKS and RF_DATE_CMD (tools/rf-live-test/). They are ignored otherwise.
+#
+# Install location: /usr/bin/qmanager_rf_live  (NOT an init script: rule 4)
+# =============================================================================
+
+umask 022
+
+RF_LEASE_TTL=10
+RF_SLOW_EVERY=3
+RF_BATCH="${RF_BATCH:-5}"
+RF_WAIT_MS=1500
+
+OUT="/tmp/qmanager_rf_live.json"
+QCMD_BIN="qcmd"
+UPTIME_FILE="/proc/uptime"
+SYS_NET="/sys/class/net"
+PROC_ROUTE="/proc/net/route"
+MAX_TICKS=0
+DATE_CMD="date +%s"
+RUN_DIR=""
+
+if [ "${RF_LIVE_TEST:-0}" = "1" ]; then
+    RUN_DIR="${RF_RUN_DIR:-}"
+    OUT="${RF_OUT:-$OUT}"
+    QCMD_BIN="${RF_QCMD:-$QCMD_BIN}"
+    UPTIME_FILE="${RF_UPTIME:-$UPTIME_FILE}"
+    SYS_NET="${RF_SYS_NET:-$SYS_NET}"
+    PROC_ROUTE="${RF_PROC_ROUTE:-$PROC_ROUTE}"
+    MAX_TICKS="${RF_MAX_TICKS:-0}"
+    DATE_CMD="${RF_DATE_CMD:-$DATE_CMD}"
+    TESTING=1
+    qlog_init() { :; }
+    qlog_info() { :; }
+    qlog_warn() { :; }
+    qlog_debug() { :; }
+    [ -n "$RUN_DIR" ] || exit 2
+    mkdir -p "$RUN_DIR" || exit 2
+else
+    TESTING=0
+    # safe_tmp.sh is required: the run dir must be a real root-owned directory.
+    # Fail closed rather than write the lease/pid into a path we cannot trust.
+    [ -f /usr/lib/qmanager/safe_tmp.sh ] || exit 1
+    . /usr/lib/qmanager/safe_tmp.sh
+    if [ -f /usr/lib/qmanager/qlog.sh ]; then
+        . /usr/lib/qmanager/qlog.sh
+    else
+        qlog_init() { :; }
+        qlog_info() { :; }
+        qlog_warn() { :; }
+        qlog_debug() { :; }
+    fi
+    RUN_DIR=$(qm_run_dir) || exit 1
+fi
+qlog_init "rf_live"
+
+LEASE_FILE="$RUN_DIR/rf_live.lease"
+PID_FILE="$RUN_DIR/rf_live.pid"
+LOCK_FILE="$RUN_DIR/rf_live.lock"
+TMP_OUT="$RUN_DIR/rf_live.json.new"
+
+NL='
+'
+
+# --- Singleton: flock held for our whole life, dropped by the kernel on exit ---
+true >> "$LOCK_FILE" 2>/dev/null || exit 1
+exec 9>> "$LOCK_FILE"
+flock -n 9 2>/dev/null || exit 0
+
+cleanup() {
+    if [ "$(cat "$PID_FILE" 2>/dev/null)" = "$$" ]; then
+        rm -f "$PID_FILE"
+    fi
+    rm -f "$TMP_OUT"
+    [ "$TESTING" = 1 ] && [ "${RF_KEEP:-0}" = 1 ] && return 0
+    rm -f "$OUT"
+}
+trap cleanup EXIT
+# INT/TERM must run cleanup AND LEAVE: a bare `trap cleanup TERM` resumes the loop
+# (the neighbour live reader shipped that defect once, known-issues 29).
+trap 'exit 143' TERM
+trap 'exit 130' INT
+echo $$ > "$PID_FILE"
+
+# --- Time ---------------------------------------------------------------------
+# rf_clock: _CS = uptime in centiseconds, _UP = integer seconds. rc 1 unreadable.
+# Leading zeros are stripped before arithmetic: ash reads 08 as an invalid octal.
+rf_clock() {
+    _u=""
+    read -r _u _ < "$UPTIME_FILE" 2>/dev/null || return 1
+    case "$_u" in *.*) ;; *) _u="$_u.00" ;; esac
+    _ip="${_u%%.*}"
+    _fp="${_u#*.}00"
+    _fp="${_fp%"${_fp#??}"}"
+    case "$_ip$_fp" in ''|*[!0-9]*) return 1 ;; esac
+    _ip="${_ip#"${_ip%%[!0]*}"}"
+    [ -n "$_ip" ] || _ip=0
+    _fp="${_fp#0}"
+    _UP="$_ip"
+    _CS=$((_ip * 100 + _fp))
+    return 0
+}
+
+# rf_lease_ok: 0 while the lease stamp is fresh (<= RF_LEASE_TTL s old).
+rf_lease_ok() {
+    _ls=""
+    [ -f "$LEASE_FILE" ] && [ ! -L "$LEASE_FILE" ] || return 1
+    read -r _ls < "$LEASE_FILE" 2>/dev/null || return 1
+    case "$_ls" in ''|*[!0-9]*) return 1 ;; esac
+    [ "$_ls" -le $((_UP + 1)) ] || return 1
+    [ $((_UP - _ls)) -le "$RF_LEASE_TTL" ]
+}
+
+# --- Default-route interface counters -> bits per second ----------------------
+# ONLY the default route's interface: rmnet_mhi0 (parent) carries the same bytes
+# as rmnet_mhi0.1 and summing the two double counts.
+RF_IF=""
+RF_IF_TICK=-99
+PREV_IF=""
+PREV_RX=""
+PREV_TX=""
+PREV_CS=0
+RX_BPS=null
+TX_BPS=null
+
+rf_default_iface() {
+    _best=""
+    _bm=999999999
+    [ -r "$PROC_ROUTE" ] || { RF_IF=""; return 0; }
+    while read -r _if _dest _gw _flags _ref _use _metric _rest; do
+        [ "$_dest" = "00000000" ] || continue
+        case "$_flags" in
+            *3|*7|*[Bb]|*[Ff]) ;;
+            *) continue ;;
+        esac
+        case "$_metric" in ''|*[!0-9]*) _metric=0 ;; esac
+        if [ "$_metric" -lt "$_bm" ]; then
+            _best="$_if"
+            _bm="$_metric"
+        fi
+    done < "$PROC_ROUTE"
+    RF_IF="$_best"
+}
+
+rf_traffic() {
+    RX_BPS=null
+    TX_BPS=null
+    if [ -z "$RF_IF" ] || [ $((TICK - RF_IF_TICK)) -ge 10 ]; then
+        rf_default_iface
+        RF_IF_TICK="$TICK"
+    fi
+    [ -n "$RF_IF" ] || return 0
+    # Re-read the clock next to the counters so the delta pairs two reads that
+    # were taken together, not a tick-start time with an end-of-tick counter.
+    rf_clock || return 0
+    _rx=""
+    _tx=""
+    read -r _rx < "$SYS_NET/$RF_IF/statistics/rx_bytes" 2>/dev/null
+    read -r _tx < "$SYS_NET/$RF_IF/statistics/tx_bytes" 2>/dev/null
+    case "$_rx$_tx" in ''|*[!0-9]*) return 0 ;; esac
+    [ -n "$_rx" ] && [ -n "$_tx" ] || return 0
+    if [ "$RF_IF" = "$PREV_IF" ] && [ -n "$PREV_RX" ] && [ "$_CS" -gt "$PREV_CS" ]; then
+        _dcs=$((_CS - PREV_CS))
+        # bytes * 8 bits / (dcs / 100 s) = bytes * 800 / dcs. A counter that went
+        # backwards (interface reset) skips the sample instead of reading 0.
+        if [ "$_rx" -ge "$PREV_RX" ]; then RX_BPS=$(( (_rx - PREV_RX) * 800 / _dcs )); fi
+        if [ "$_tx" -ge "$PREV_TX" ]; then TX_BPS=$(( (_tx - PREV_TX) * 800 / _dcs )); fi
+    fi
+    PREV_IF="$RF_IF"
+    PREV_RX="$_rx"
+    PREV_TX="$_tx"
+    PREV_CS="$_CS"
+}
+
+# --- AT -----------------------------------------------------------------------
+# rf_call <command>: _R = the reply (stdout+stderr), _RC = qcmd's exit code.
+# AT `ERROR` is rc 0 with ERROR in the text; the broker's own failures are rc 1
+# with `ERROR: <code>`.
+rf_call() {
+    _R=$(QCMD_WAIT_MS="$RF_WAIT_MS" "$QCMD_BIN" "$1" 2>&1)
+    _RC=$?
+    return "$_RC"
+}
+
+# rf_err_code: classify the last failed call into _ERR.
+rf_err_code() {
+    case "$_R" in
+        *scan_in_progress*) _ERR=scan ;;
+        *modem_busy*) _ERR=busy ;;
+        *modem_not_ready*) _ERR=not_ready ;;
+        *command_timeout*) _ERR=timeout ;;
+        *) _ERR=failed ;;
+    esac
+}
+
+# rf_group <key>...: read the QNWCFG keys, RF_BATCH per call, appending every
+# reply to _ACC. An AT ERROR inside a compound line aborts the rest of that line,
+# so on ERROR the group is re-read one key at a time and RF_BATCH drops to 1 for
+# the rest of this process. rc 1 = a broker error (_ERR set), reads stop.
+rf_group() {
+    _gcmd=""
+    _gn=0
+    _gkeys=""
+    for _k in "$@"; do
+        _gkeys="$_gkeys $_k"
+        if [ -z "$_gcmd" ]; then _gcmd="AT+QNWCFG=\"$_k\""; else _gcmd="$_gcmd;+QNWCFG=\"$_k\""; fi
+        _gn=$((_gn + 1))
+        if [ "$_gn" -ge "$RF_BATCH" ]; then
+            rf_flush || return 1
+            _gcmd=""
+            _gn=0
+            _gkeys=""
+        fi
+    done
+    if [ -n "$_gcmd" ]; then rf_flush || return 1; fi
+    return 0
+}
+
+rf_flush() {
+    _fcmd="$_gcmd"
+    _fkeys="$_gkeys"
+    if ! rf_call "$_fcmd"; then rf_err_code; return 1; fi
+    case "$_R" in
+        *ERROR*)
+            if [ "$RF_BATCH" -gt 1 ]; then
+                RF_BATCH=1
+                qlog_info "rf_live: AT error inside a batch, reading one key per call from now on"
+                for _fk in $_fkeys; do
+                    if rf_call "AT+QNWCFG=\"$_fk\""; then
+                        _ACC="$_ACC$NL$_R"
+                    else
+                        rf_err_code
+                        return 1
+                    fi
+                done
+                return 0
+            fi
+            ;;
+    esac
+    _ACC="$_ACC$NL$_R"
+    return 0
+}
+
+# rf_rat <servingcell reply>: RAT = NSA | SA | LTE | "" (NSA first: its reply
+# carries an "LTE" line too).
+rf_rat() {
+    case "$1" in
+        *'"NR5G-NSA"'*) RAT=NSA ;;
+        *'"NR5G-SA"'*) RAT=SA ;;
+        *'+QENG: "LTE"'*|*'"servingcell",'*',"LTE"'*) RAT=LTE ;;
+        *) RAT="" ;;
+    esac
+}
+
+# rf_ident <servingcell reply>: ID = RAT plus the serving PCIs, for the handover gate.
+rf_ident() {
+    ID="$RAT"
+    _oifs="$IFS"
+    IFS="$NL"
+    set -f
+    set -- $1
+    set +f
+    IFS="$_oifs"
+    for _l in "$@"; do
+        _l="${_l%"$(printf '\r')"}"
+        case "$_l" in
+            '+QENG: "LTE",'*)
+                _o="$IFS"; IFS=,; set -f; set -- $_l; set +f; IFS="$_o"
+                ID="$ID|L${6:-}" ;;
+            '+QENG: "NR5G-NSA",'*)
+                _o="$IFS"; IFS=,; set -f; set -- $_l; set +f; IFS="$_o"
+                ID="$ID|N${4:-}" ;;
+            '+QENG: "servingcell",'*)
+                case "$_l" in
+                    *'"LTE"'*|*'"NR5G-SA"'*)
+                        _o="$IFS"; IFS=,; set -f; set -- $_l; set +f; IFS="$_o"
+                        ID="$ID|S${8:-}" ;;
+                esac ;;
+        esac
+    done
+}
+
+# --- Snapshot composer: one awk pass over the three raw sections ---------------
+AWK_PROG='function clean(s) { gsub(/\r/, "", s); gsub(/"/, "", s); gsub(/ /, "", s); return s }
+# A reading, or null for anything that is not an integer (-32768 = not available).
+function N(v) {
+    if (v == "" || v == "-32768" || v !~ /^-?[0-9]+$/) return "null"
+    return sprintf("%d", v + 0)
+}
+function dec1(v) {
+    if (v == "" || v == "-32768" || v !~ /^-?[0-9]+$/) return "null"
+    return sprintf("%.1f", (v + 0) / 100)
+}
+function put(o, k, v) { return o (o == "" ? "" : ",") "\"" k "\":" v }
+function lte_bw_enum(e) { if (e == "0") return "1.4"; if (e == "1") return "3"; if (e == "2") return "5"; if (e == "3") return "10"; if (e == "4") return "15"; if (e == "5") return "20"; return "null" }
+function lte_bw_rb(r) { if (r == "6") return "1.4"; if (r == "15") return "3"; if (r == "25") return "5"; if (r == "50") return "10"; if (r == "75") return "15"; if (r == "100") return "20"; return "null" }
+function nr_bw(e) { if (e in NB) return NB[e]; return "null" }
+function scs_khz(e) { if (e in SC) return SC[e]; return "null" }
+# Four per-antenna values as a JSON array.
+function ant4(a, b, c, d) { return "[" N(a) "," N(b) "," N(c) "," N(d) "]" }
+function pair(x) { return (x == "" ? "null" : x) }
+
+BEGIN {
+    NB["0"] = 5; NB["1"] = 10; NB["2"] = 15; NB["3"] = 20; NB["4"] = 25; NB["5"] = 30
+    NB["6"] = 40; NB["7"] = 50; NB["8"] = 60; NB["9"] = 70; NB["10"] = 80; NB["11"] = 90
+    NB["12"] = 100; NB["13"] = 200; NB["14"] = 400; NB["15"] = 35; NB["16"] = 45
+    SC["0"] = 15; SC["1"] = 30; SC["2"] = 60; SC["3"] = 120; SC["4"] = 240
+    sec = ""; rat = ""; state = ""; nb = 0; nc = 0
+    have_l = 0; have_n = 0
+}
+{
+    line = $0
+    gsub(/\r/, "", line)
+    if (line == "@@S" || line == "@@F" || line == "@@L") { sec = substr(line, 3, 1); next }
+    if (line == "") next
+
+    if (sec == "S" && index(line, "+QENG:") == 1) {
+        c = line; sub(/^\+QENG: /, "", c); c = clean(c)
+        nf = split(c, f, ",")
+        if (f[1] == "servingcell" && nf == 2) { state = f[2] }
+        else if (f[1] == "LTE" && nf >= 15) {
+            # NSA anchor: LTE,is_tdd,mcc,mnc,cell,pci,earfcn,band,ulbw,dlbw,tac,rsrp,rsrq,rssi,sinr,cqi,txp
+            have_l = 1; rat = (rat == "") ? "NSA" : rat
+            l_pci = N(f[6]); l_earfcn = N(f[7]); l_band = N(f[8]); l_bw = lte_bw_enum(f[10])
+            l_rsrp = N(f[12]); l_rsrq = N(f[13]); l_rssi = N(f[14]); l_sinr = f[15]; l_cqi_q = N(f[16])
+        }
+        else if (f[1] == "NR5G-NSA" && nf >= 11) {
+            have_n = 1; rat = "NSA"
+            n_pci = N(f[4]); n_rsrp = N(f[5]); n_sinr = N(f[6]); n_rsrq = N(f[7])
+            n_arfcn = N(f[8]); n_band = N(f[9]); n_bw = nr_bw(f[10]); n_scs = scs_khz(f[11])
+        }
+        else if (f[1] == "servingcell" && f[3] == "NR5G-SA" && nf >= 16) {
+            have_n = 1; rat = "SA"; state = f[2]
+            n_pci = N(f[8]); n_arfcn = N(f[10]); n_band = N(f[11]); n_bw = nr_bw(f[12])
+            n_rsrp = N(f[13]); n_rsrq = N(f[14]); n_sinr = N(f[15]); n_scs = scs_khz(f[16])
+        }
+        else if (f[1] == "servingcell" && f[3] == "LTE" && nf >= 17) {
+            have_l = 1; rat = "LTE"; state = f[2]
+            l_pci = N(f[8]); l_earfcn = N(f[9]); l_band = N(f[10]); l_bw = lte_bw_enum(f[12])
+            l_rsrp = N(f[14]); l_rsrq = N(f[15]); l_rssi = N(f[16]); l_sinr = f[17]; l_cqi_q = N(f[18])
+        }
+        next
+    }
+
+    if (index(line, "+QNWCFG:") == 1) {
+        c = line; sub(/^\+QNWCFG: /, "", c)
+        q = index(substr(c, 2), "\"")
+        key = substr(c, 2, q - 1)
+        rest = substr(c, q + 3)
+        gsub(/ /, "", rest)
+        nr_ = split(rest, r, ",")
+        if (key == "lte_csi") { l_mcs = N(r[1]); l_ri = N(r[2]); l_cqi = N(r[3]); l_pmi = N(r[4]) }
+        else if (key == "nr5g_csi") { n_mcs_c = N(r[1]); n_ri = N(r[2]); n_cqi = N(r[3]); n_pmi = N(r[4]) }
+        else if (key == "nr5g_dlMCS") { if (r[1] == "1") n_mcs = N(r[2]) }
+        else if (key == "lte_ulMCS") { if (r[1] == "1") l_ul = N(r[2]) }
+        else if (key == "nr5g_ulMCS") { if (r[1] == "1") n_ul = N(r[2]) }
+        else if (key == "lte_tx_pwr") { if (r[1] == "1") { l_txa = N(r[2]); l_txb = N(r[3]); l_txc = N(r[4]); l_txd = N(r[5]) } }
+        else if (key == "nr5g_tx_pwr") { if (r[1] == "1") { n_txa = N(r[2]); n_txb = N(r[3]); n_txc = N(r[4]); n_txd = N(r[5]) } }
+        else if (key == "rrc_state") { rrc_rat = clean(r[2]); rrc_st = N(r[3]) }
+        else if (key == "lte_csi_ext") { if (r[1] == "1") { l_mcs_e = N(r[2]); l_ri_e = N(r[3]); l_cqi_e = N(r[4]); l_prb = N(r[7]) } }
+        else if (key == "nr5g_csi_ext") { if (r[1] == "1") { n_mcs_e = N(r[2]); n_ri_e = N(r[3]); n_cqi_e = N(r[4]); n_prb = N(r[7]) } }
+        else if (key == "up/down") { m_ul = N(r[1]); m_dl = N(r[2]) }
+        else if (key == "lte_time_advance") { if (r[1] == "1") l_ta = N(r[2]) }
+        else if (key == "nr5g_time_advance") { if (r[1] == "1") n_ta = N(r[2]) }
+        else if (key == "nr5g_pathloss") { if (r[1] == "1") n_pl = N(r[2]) }
+        else if (key == "ssb_beam_id") {
+            # 1,<count>,<beam>,<rsrp>,<rsrq>,<pci>: field 2 is the beam COUNT, not the serving beam
+            if (nr_ >= 6 && nb < 32) {
+                nb++
+                bm[nb] = "[" N(r[6]) "," N(r[3]) "," N(r[4]) "," N(r[5]) "]"
+            }
+        }
+        next
+    }
+
+    if (sec == "L" && index(line, "+QRSRP:") == 1) {
+        c = line; sub(/^\+QRSRP: /, "", c); c = clean(c)
+        na = split(c, a, ",")
+        if (na >= 5 && a[5] == "LTE") l_ant = ant4(a[1], a[2], a[3], a[4])
+        else if (na >= 5 && index(a[5], "NR") == 1) n_ant = ant4(a[1], a[2], a[3], a[4])
+        next
+    }
+
+    if (sec == "L" && index(line, "+QCAINFO:") > 0) {
+        # the modem sometimes glues two records into one line
+        gsub(/\+QCAINFO:/, "\n+QCAINFO:", line)
+        np = split(line, part, "\n")
+        for (pi = 1; pi <= np; pi++) {
+            if (index(part[pi], "+QCAINFO:") != 1) continue
+            c = part[pi]; sub(/^\+QCAINFO:/, "", c); c = clean(c)
+            cf = split(c, g, ",")
+            typ = g[1]
+            if (typ != "PCC" && typ != "SCC") continue
+            bs = g[4]
+            if (index(bs, "LTEBAND") == 1) {
+                tech = "LTE"; band = "B" substr(bs, 8)
+                bw = lte_bw_rb(g[3]); pci = N(g[6]); rsrp = N(g[7]); rsrq = N(g[8]); rssi = N(g[9]); snr = "null"
+            } else if (index(bs, "NR5GBAND") == 1 || index(bs, "NRDCBAND") == 1) {
+                tech = "NR"; band = "N" substr(bs, 9)
+                bw = nr_bw(g[3]); rssi = "null"
+                if (cf >= 9) { pci = N(g[6]); rsrp = (cf >= 10) ? N(g[10]) : "null"; rsrq = (cf >= 11) ? N(g[11]) : "null"; snr = (cf >= 12) ? dec1(g[12]) : "null" }
+                else { pci = N(g[5]); rsrp = (cf >= 6) ? N(g[6]) : "null"; rsrq = (cf >= 7) ? N(g[7]) : "null"; snr = (cf >= 8) ? dec1(g[8]) : "null" }
+            } else continue
+            if (band !~ /^[BN][0-9]+$/) continue
+            nc++
+            o = ""
+            o = put(o, "type", "\"" typ "\""); o = put(o, "tech", "\"" tech "\""); o = put(o, "band", "\"" band "\"")
+            o = put(o, "earfcn", N(g[2])); o = put(o, "bw_mhz", bw); o = put(o, "pci", pci)
+            o = put(o, "rsrp", rsrp); o = put(o, "rsrq", rsrq); o = put(o, "rssi", rssi); o = put(o, "sinr", snr)
+            ca[nc] = "{" o "}"
+        }
+        next
+    }
+}
+END {
+    # LTE SINR from the serving line: QENG reports 2x-20 style units, 0..25 only.
+    if (l_sinr ~ /^[0-9]+$/ && (l_sinr + 0) <= 25) l_sinr = sprintf("%d", (l_sinr + 0) * 2 - 20); else l_sinr = "null"
+
+    # Prefer the CSI report, fall back to the extended one; each field keeps its own source.
+    if (l_mcs == "" || l_mcs == "null") l_mcs = l_mcs_e
+    if (l_ri == "" || l_ri == "null") l_ri = l_ri_e
+    if (l_cqi == "" || l_cqi == "null") l_cqi = l_cqi_e
+    if (l_cqi == "" || l_cqi == "null") l_cqi = l_cqi_q
+    if (n_mcs == "" || n_mcs == "null") n_mcs = n_mcs_c
+    if (n_mcs == "" || n_mcs == "null") n_mcs = n_mcs_e
+    if (n_ri == "" || n_ri == "null") n_ri = n_ri_e
+    if (n_cqi == "" || n_cqi == "null") n_cqi = n_cqi_e
+
+    lte = "null"
+    if (have_l) {
+        o = ""
+        o = put(o, "band", pair(l_band)); o = put(o, "earfcn", pair(l_earfcn)); o = put(o, "pci", pair(l_pci)); o = put(o, "bw_mhz", pair(l_bw))
+        o = put(o, "rsrp", pair(l_rsrp)); o = put(o, "rsrq", pair(l_rsrq)); o = put(o, "rssi", pair(l_rssi)); o = put(o, "sinr", pair(l_sinr))
+        o = put(o, "cqi", pair(l_cqi)); o = put(o, "ri", pair(l_ri)); o = put(o, "mcs", pair(l_mcs)); o = put(o, "pmi", pair(l_pmi))
+        o = put(o, "ul_mcs", pair(l_ul)); o = put(o, "prb", pair(l_prb))
+        o = put(o, "tx", "{\"pusch\":" pair(l_txa) ",\"pucch\":" pair(l_txb) ",\"srs\":" pair(l_txc) ",\"prach\":" pair(l_txd) "}")
+        o = put(o, "ta", pair(l_ta)); o = put(o, "ant", (l_ant == "" ? "null" : l_ant))
+        lte = "{" o "}"
+    }
+    nr = "null"
+    if (have_n) {
+        o = ""
+        o = put(o, "band", pair(n_band)); o = put(o, "arfcn", pair(n_arfcn)); o = put(o, "pci", pair(n_pci)); o = put(o, "bw_mhz", pair(n_bw)); o = put(o, "scs_khz", pair(n_scs))
+        o = put(o, "rsrp", pair(n_rsrp)); o = put(o, "rsrq", pair(n_rsrq)); o = put(o, "sinr", pair(n_sinr))
+        o = put(o, "cqi", pair(n_cqi)); o = put(o, "ri", pair(n_ri)); o = put(o, "mcs", pair(n_mcs)); o = put(o, "pmi", pair(n_pmi))
+        o = put(o, "ul_mcs", pair(n_ul)); o = put(o, "prb", pair(n_prb))
+        o = put(o, "tx", "{\"pusch\":" pair(n_txa) ",\"pucch\":" pair(n_txb) ",\"srs\":" pair(n_txc) ",\"prach\":" pair(n_txd) "}")
+        o = put(o, "ta", pair(n_ta)); o = put(o, "pathloss", pair(n_pl)); o = put(o, "ant", (n_ant == "" ? "null" : n_ant))
+        nr = "{" o "}"
+    }
+    beams = ""
+    for (i = 1; i <= nb; i++) beams = beams (i > 1 ? "," : "") bm[i]
+    cars = ""
+    for (i = 1; i <= nc; i++) cars = cars (i > 1 ? "," : "") ca[i]
+
+    if (state !~ /^[A-Z]+$/) state = ""
+    if (rrc_rat !~ /^[A-Za-z0-9-]*$/) rrc_rat = ""
+    o = "{\"success\":true,\"available\":true,\"v\":1"
+    o = o ",\"ts\":" ts ",\"mono\":" mono ",\"seq\":" seq ",\"slow_mono\":" (slow_mono == "" ? "null" : slow_mono)
+    o = o ",\"rat\":" (rat == "" ? "null" : "\"" rat "\"") ",\"state\":" (state == "" ? "null" : "\"" state "\"")
+    o = o ",\"rrc\":" (rrc_st == "" ? "null" : "{\"rat\":" (rrc_rat == "" ? "null" : "\"" rrc_rat "\"") ",\"state\":" rrc_st "}")
+    o = o ",\"lte\":" lte ",\"nr\":" nr
+    o = o ",\"modem\":{\"dl_bps\":" pair(m_dl) ",\"ul_bps\":" pair(m_ul) "}"
+    o = o ",\"beams\":[" beams "],\"carriers\":[" cars "]"
+    o = o ",\"traffic\":{\"iface\":" (iface == "" ? "null" : "\"" iface "\"") ",\"rx_bps\":" rx ",\"tx_bps\":" tx "}"
+    o = o "}"
+    print o
+}'
+
+# rf_publish <body-or-empty>: rename the finished temp file over the snapshot.
+rf_publish() {
+    [ -s "$TMP_OUT" ] || { rm -f "$TMP_OUT"; return 1; }
+    mv -f "$TMP_OUT" "$OUT" 2>/dev/null
+}
+
+# rf_error_snapshot <code>: tell the page the modem could not be read this tick.
+rf_error_snapshot() {
+    printf '{"success":true,"available":true,"v":1,"ts":%s,"mono":%s,"seq":%s,"error":"%s"}\n' \
+        "$TS" "$MONO" "$SEQ" "$1" > "$TMP_OUT" 2>/dev/null
+    rf_publish
+}
+
+# --- Main loop ----------------------------------------------------------------
+# Reject a planted directory at the publish path once, up front.
+if [ -d "$OUT" ] && [ ! -L "$OUT" ]; then rm -rf "$OUT" 2>/dev/null; fi
+
+SEQ=0
+TICK=0
+RAT=""
+ID=""
+PREV_ID=""
+SLOW_RAW=""
+SLOW_MONO=""
+qlog_info "rf_live: sampler started (pid $$)"
+
+while :; do
+    rf_clock || break
+    rf_lease_ok || { qlog_info "rf_live: lease expired, stopping"; break; }
+    [ "$MAX_TICKS" -gt 0 ] && [ "$TICK" -ge "$MAX_TICKS" ] && break
+    T0="$_CS"
+    TICK=$((TICK + 1))
+    SEQ=$((SEQ + 1))
+    TS=$($DATE_CMD 2>/dev/null)
+    case "$TS" in ''|*[!0-9]*) TS=0 ;; esac
+    MONO="$((_CS / 100)).$(( (_CS % 100) / 10 ))$((_CS % 10))"
+
+    _ACC=""
+    SERV=""
+    if ! rf_call 'AT+QENG="servingcell"'; then
+        rf_err_code
+        rf_error_snapshot "$_ERR"
+        case "$_ERR" in scan|busy) BACKOFF=1 ;; *) BACKOFF=0 ;; esac
+    else
+        BACKOFF=0
+        SERV="$_R"
+        rf_rat "$SERV"
+        rf_ident "$SERV"
+        GO=1
+        if [ -z "$RAT" ]; then
+            GO=0
+            SLOW_RAW=""
+        elif [ -n "$PREV_ID" ] && [ "$ID" != "$PREV_ID" ]; then
+            # Handover / RAT change: serving data only this tick, slow half restarts.
+            GO=0
+            SLOW_RAW=""
+        fi
+        PREV_ID="$ID"
+
+        if [ "$GO" = 1 ]; then
+            case "$RAT" in
+                LTE) set -- lte_csi lte_ulMCS lte_tx_pwr lte_csi_ext rrc_state up/down ;;
+                NSA) set -- lte_csi nr5g_csi nr5g_dlMCS lte_ulMCS nr5g_ulMCS lte_tx_pwr nr5g_tx_pwr rrc_state lte_csi_ext nr5g_csi_ext up/down ;;
+                SA) set -- nr5g_csi nr5g_dlMCS nr5g_ulMCS nr5g_tx_pwr rrc_state nr5g_csi_ext up/down ;;
+            esac
+            rf_group "$@" || { rf_err_code; BACKOFF=1; }
+
+            if [ "$BACKOFF" = 0 ] && { [ -z "$SLOW_RAW" ] || [ $((TICK % RF_SLOW_EVERY)) -eq 1 ]; }; then
+                _ACC_FAST="$_ACC"
+                _ACC=""
+                case "$RAT" in
+                    LTE) set -- lte_time_advance ;;
+                    NSA) set -- ssb_beam_id lte_time_advance nr5g_time_advance nr5g_pathloss ;;
+                    SA) set -- ssb_beam_id nr5g_time_advance nr5g_pathloss ;;
+                esac
+                rf_group "$@" || { rf_err_code; BACKOFF=1; }
+                if [ "$BACKOFF" = 0 ]; then
+                    # Plain AT+QCAINFO: the poller's enable/disable wrapper is a SET
+                    # command and is deliberately not used here.
+                    if rf_call 'AT+QCAINFO'; then _ACC="$_ACC$NL$_R"; else rf_err_code; fi
+                    if rf_call 'AT+QRSRP'; then _ACC="$_ACC$NL$_R"; else rf_err_code; fi
+                    SLOW_RAW="$_ACC"
+                    SLOW_MONO="$MONO"
+                fi
+                _ACC="$_ACC_FAST"
+            fi
+        fi
+
+        if [ "$BACKOFF" = 1 ]; then
+            rf_error_snapshot "$_ERR"
+        else
+            rf_traffic
+            printf '@@S\n%s\n@@F\n%s\n@@L\n%s\n' "$SERV" "$_ACC" "$SLOW_RAW" \
+                | awk -v ts="$TS" -v mono="$MONO" -v seq="$SEQ" -v slow_mono="$SLOW_MONO" \
+                      -v iface="$RF_IF" -v rx="$RX_BPS" -v tx="$TX_BPS" "$AWK_PROG" > "$TMP_OUT" 2>/dev/null
+            rf_publish
+        fi
+    fi
+
+    # Pace to 1 Hz from the START of the tick (work time is subtracted); a busy or
+    # scanning modem is read at most every two seconds.
+    rf_clock || break
+    if [ "$BACKOFF" = 1 ]; then
+        SLEEP=2
+    else
+        EL=$((_CS - T0))
+        SL=$((100 - EL))
+        [ "$SL" -lt 5 ] && SL=5
+        case "$SL" in
+            ?) SLEEP="0.0$SL" ;;
+            ??) SLEEP="0.$SL" ;;
+            *) SLEEP=1 ;;
+        esac
+    fi
+    if [ "${RF_NO_SLEEP:-0}" != "1" ] || [ "$TESTING" != 1 ]; then sleep "$SLEEP"; fi
+done
+
+exit 0

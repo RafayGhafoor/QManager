@@ -2800,5 +2800,170 @@
     "error": {
       "read": "Tidak dapat membaca arsip. Periksa apakah poller berjalan, lalu muat ulang."
     }
+  },
+  "live_metrics": {
+    "page": {
+      "title": "RF Langsung",
+      "description": "Pembacaan radio per detik untuk menyetel antena, pita, dan penempatan."
+    },
+    "controls": {
+      "window_aria": "Rentang waktu",
+      "w1": "1 mnt",
+      "w5": "5 mnt",
+      "w10": "10 mnt",
+      "pause": "Jeda",
+      "resume": "Lanjutkan",
+      "clear": "Hapus"
+    },
+    "status": {
+      "live": "Langsung",
+      "stale": "Tidak diperbarui",
+      "modem_busy": "Modem sibuk",
+      "paused": "Dijeda",
+      "hidden": "Tab tersembunyi",
+      "connecting": "Menyambung",
+      "unavailable": "Tidak tersedia"
+    },
+    "banner": {
+      "stale": "Pembacaan berhenti masuk. Nilai terakhir ditampilkan.",
+      "busy": "Modem sedang sibuk dengan tugas lain. Pembacaan akan lanjut sendiri.",
+      "unavailable": "Pembacaan langsung tidak tersedia di perangkat ini.",
+      "paused_empty": "Dijeda. Tekan Lanjutkan untuk mulai membaca.",
+      "hidden_empty": "Pembacaan berhenti saat tab ini berada di latar belakang.",
+      "no_radio": "Modem tidak memiliki layanan untuk dibaca saat ini."
+    },
+    "rat": {
+      "lte": "LTE",
+      "nr": "5G NR"
+    },
+    "state": {
+      "CONNECT": "Terhubung",
+      "NOCONN": "Siaga",
+      "SEARCH": "Mencari",
+      "LIMSRV": "Layanan terbatas"
+    },
+    "header": {
+      "title": "Sel yang melayani",
+      "description": "Sel yang sedang ditempati modem dan kecepatan data saat ini.",
+      "endc": "EN-DC",
+      "lte_anchor": "Jangkar LTE",
+      "nr_cell": "Sel 5G NR",
+      "pci": "PCI",
+      "earfcn": "EARFCN",
+      "arfcn": "ARFCN",
+      "bandwidth": "Lebar pita",
+      "dl_now": "Unduh saat ini",
+      "dl_peak": "Puncak unduh",
+      "ul_now": "Unggah saat ini",
+      "ul_peak": "Puncak unggah"
+    },
+    "throughput": {
+      "title": "Throughput",
+      "description": "Kecepatan unduh dan unggah pada koneksi, per detik.",
+      "download": "Unduh",
+      "upload": "Unggah"
+    },
+    "prb": {
+      "title": "Blok sumber daya",
+      "description": "Seberapa banyak carrier yang diberikan ke perangkat ini, di samping unduhan yang didapat.",
+      "hint_label": "Tentang blok sumber daya",
+      "hint": "Persentase blok sumber daya carrier yang dipakai perangkat ini. Saat tidak ada yang mengunduh, persentase kecil hanya berarti perangkat meminta sedikit; angka ini baru bermakna soal sel ketika tautan jenuh.",
+      "in_use": "Blok terpakai",
+      "share": "Bagian carrier",
+      "count": "Blok sumber daya"
+    },
+    "radio": {
+      "lte_title": "Jangkar LTE",
+      "lte_description": "Sinyal, kualitas kanal, dan uplink untuk jalur 4G.",
+      "nr_title": "5G NR",
+      "nr_description": "Sinyal, kualitas kanal, dan uplink untuk jalur 5G.",
+      "tx_title": "Daya pancar",
+      "tx_pusch": "Data (PUSCH)",
+      "tx_pucch": "Kontrol (PUCCH)",
+      "tx_srs": "Sounding (SRS)",
+      "tx_prach": "Akses acak (PRACH)"
+    },
+    "charts": {
+      "rsrp": "RSRP",
+      "rsrq": "RSRQ",
+      "sinr": "SINR",
+      "cqi": "CQI",
+      "rank": "Rank",
+      "dl_mcs": "MCS unduh",
+      "ul_mcs": "MCS unggah",
+      "tx_pusch": "Daya pancar (data)",
+      "no_reading": "Tidak ada pembacaan dalam rentang ini"
+    },
+    "timing": {
+      "title": "Timing dan path loss",
+      "description": "Perkiraan jarak ke sel dari timing advance, dan path loss 5G.",
+      "hint_label": "Tentang perkiraan jarak",
+      "hint": "Jarak satu arah di ruang bebas yang dihitung dari timing advance yang dilaporkan modem. Nilainya berubah bertahap (sekitar 78 m pada LTE, lebih halus pada 5G dengan jarak subcarrier lebih lebar), jadi anggap sebagai perkiraan.",
+      "lte_ta": "Timing advance LTE",
+      "lte_distance": "Jarak LTE (perkiraan)",
+      "nr_ta": "Timing advance 5G",
+      "nr_distance": "Jarak 5G (perkiraan)",
+      "nr_resolution": "Langkah 5G",
+      "pathloss": "Path loss 5G",
+      "distance_chart": "Perkiraan jarak"
+    },
+    "beams": {
+      "title": "Beam dan sel",
+      "description": "Sel 5G yang dapat didengar modem dan beam tiap sel.",
+      "hint_label": "Tentang beam",
+      "hint": "Satu sel 5G memancarkan beberapa beam sempit. Modem melaporkan setiap beam yang bisa diukur; sel yang melayani adalah sel tempat modem terhubung.",
+      "empty": "Belum ada pembacaan beam.",
+      "cells_title": "Sel terdeteksi ({{count}})",
+      "beams_title": "Beam ({{count}})",
+      "best": "RSRP terbaik",
+      "count": "Beam",
+      "role": "Peran",
+      "serving": "Melayani",
+      "neighbour": "Tetangga",
+      "beam": "Beam"
+    },
+    "carriers": {
+      "title": "Carrier",
+      "description": "Semua component carrier yang dipakai.",
+      "empty": "Belum ada pembacaan carrier.",
+      "carrier": "Carrier",
+      "primary": "Primer",
+      "secondary": "Sekunder",
+      "band": "Pita",
+      "channel": "Kanal",
+      "rssi": "RSSI"
+    },
+    "antennas": {
+      "title": "Antena",
+      "description": "Sinyal pada tiap antena penerima. Antena pada sel yang sama seharusnya saling mengikuti.",
+      "empty": "Belum ada pembacaan per antena.",
+      "below": "{{db}} dB di bawah yang terbaik",
+      "verdict_ok": "Antena seimbang",
+      "verdict_warning": "Ada antena yang lebih lemah dari yang lain. Sebaiknya periksa kabelnya.",
+      "verdict_destructive": "Ada antena yang jauh lebih lemah dari yang lain. Periksa kabelnya.",
+      "verdict_unknown": "Pembacaan belum cukup untuk membandingkan antena"
+    },
+    "distributions": {
+      "title": "Distribusi",
+      "description": "Bagaimana rentang ini dilalui: porsi waktu pada setiap nilai.",
+      "n": "n = {{count}}",
+      "sinr_mcs": "SINR terhadap MCS unduh ({{rat}})",
+      "prb_dl": "Blok sumber daya terhadap kecepatan unduh"
+    },
+    "efficiency": {
+      "title": "Efisiensi spektral",
+      "description": "Apa yang bisa dibawa modulasi dan layer saat ini, dibandingkan dengan yang tercapai. Hanya perkiraan.",
+      "hint_label": "Tentang perkiraan ini",
+      "hint": "Dihitung dari modulasi, layer, dan lebar carrier yang dilaporkan modem, memakai tabel standar, dengan porsi downlink yang diasumsikan pada pita pembagian waktu. Penjadwalan jaringan tidak diketahui, jadi kecepatan terukur yang lebih rendah itu wajar.",
+      "ceiling": "Batas perkiraan",
+      "measured_now": "Terukur saat ini",
+      "measured_peak": "Puncak terukur",
+      "radio": "Radio",
+      "layers": "Layer",
+      "carrier_prb": "Blok carrier",
+      "estimate": "Batas perkiraan",
+      "per_hz": "Efisiensi",
+      "note": "Hanya perkiraan: mengasumsikan setiap blok carrier diberikan ke perangkat ini dan porsi downlink yang umum pada pita pembagian waktu."
+    }
   }
 }
