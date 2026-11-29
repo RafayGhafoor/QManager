@@ -556,7 +556,7 @@ remove_backend() {
         return 0
     fi
     local qm_cron_re
-    qm_cron_re='/usr/bin/qmanager_|# qmanager_(tower_schedule|scheduled_reboot|auto_update|profile_scenario|low_power)|qmanager_low_power|^# QManager (Tower Lock Schedule|Scheduled Reboot|Profile Scenario Schedule|Low Power Mode)'
+    qm_cron_re='/usr/bin/qmanager_|# qmanager_(tower_schedule|scheduled_reboot|auto_update|profile_scenario|speedtest_sched|low_power)|qmanager_low_power|^# QManager (Tower Lock Schedule|Scheduled Reboot|Profile Scenario Schedule|Low Power Mode)'
     if crontab -l 2>/dev/null | grep -qE "$qm_cron_re"; then
         crontab -l 2>/dev/null | grep -vE "$qm_cron_re" | crontab - 2>/dev/null || true
         info "Removed qmanager cron jobs"
@@ -765,6 +765,11 @@ remove_config() {
     if [ -f /usrdata/qmanager/sms_sent.json ]; then
         rm -f /usrdata/qmanager/sms_sent.json
         info "Removed SMS sent log"
+    fi
+    # Speed test archive (written by qmanager_speedtest_run on every completed test).
+    if [ -f /usrdata/qmanager/speedtest_history.jsonl ]; then
+        rm -f /usrdata/qmanager/speedtest_history.jsonl /usrdata/qmanager/speedtest_history.jsonl.*
+        info "Removed /usrdata/qmanager/speedtest_history.jsonl (speed test archive)"
     fi
     # Data Used counter (written by the poller's data_used.sh lib).
     if [ -f /usrdata/qmanager/data_used.json ]; then
