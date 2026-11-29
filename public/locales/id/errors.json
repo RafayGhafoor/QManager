@@ -222,5 +222,8 @@
   "ota_rate_limited": "Server rilis membatasi permintaan. Coba lagi nanti.",
   "ota_opkg_managed": "QManager dipasang sebagai paket. Perbarui melalui pengelola paket.",
   "ota_curl_missing": "Alat yang dibutuhkan pembaruan (curl) tidak terpasang di modem.",
-  "ota_bad_request": "Permintaan pembaruan tidak lengkap. Coba lagi."
+  "ota_bad_request": "Permintaan pembaruan tidak lengkap. Coba lagi.",
+  "invalid_monthly_gb": "Masukkan kuota bulanan di atas 0 dan hingga 100000 GB.",
+  "invalid_reset_day": "Pilih hari reset dari 1 sampai 28.",
+  "nothing_to_set": "Tidak ada perubahan kuota untuk disimpan."
 }
