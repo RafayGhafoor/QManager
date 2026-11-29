@@ -41,18 +41,21 @@ export interface ChartTooltipTimeProps {
   timeKey?: string;
   /** Rendered when a series has no reading at this bucket. */
   empty?: string;
+  /** Formats the timestamp; defaults to `formatMoment` ("Nov 29, 14:05"). */
+  formatTime?: (raw: unknown) => string;
   className?: string;
 }
 
 function readTime(
   payload: readonly TooltipDatum[],
   timeKey: string,
+  format: (raw: unknown) => string,
 ): string | null {
   for (const item of payload) {
     const row = item.payload;
     if (!row) continue;
     const raw = row[timeKey] ?? row.ts ?? row.ms;
-    if (toMs(raw) !== null) return formatMoment(raw);
+    if (toMs(raw) !== null) return format(raw);
   }
   return null;
 }
@@ -63,6 +66,7 @@ export function ChartTooltipTime({
   unit,
   timeKey = "ts",
   empty,
+  formatTime = formatMoment,
   className,
 }: ChartTooltipTimeProps) {
   // A UI primitive does not pick a translation namespace: the dash is the
@@ -71,7 +75,7 @@ export function ChartTooltipTime({
 
   if (!active || !payload || payload.length === 0) return null;
 
-  const when = readTime(payload, timeKey);
+  const when = readTime(payload, timeKey, formatTime);
 
   return (
     <div

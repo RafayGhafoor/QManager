@@ -7,6 +7,8 @@ import {
   billingPeriodStart,
   currentPeriod,
   daysBetween,
+  axisUnit,
+  formatBytesShort,
   formatGb,
   lastDays,
   monthlyTotals,
@@ -123,5 +125,22 @@ describe("quota progress", () => {
     expect(formatGb(4.21 * gb)).toBe("4.21");
     expect(formatGb(86.8 * gb)).toBe("86.8");
     expect(formatGb(976 * gb)).toBe("976");
+  });
+});
+
+describe("byte formatting", () => {
+  it("matches the Data Used row's three significant figures", () => {
+    expect(formatBytesShort(0)).toBe("0 B");
+    expect(formatBytesShort(1536)).toBe("1.50 KB");
+    expect(formatBytesShort(86.8 * BYTES_PER_GB)).toBe("86.8 GB");
+    expect(formatBytesShort(976 * BYTES_PER_GB)).toBe("976 GB");
+    expect(formatBytesShort(4.21 * 1024 ** 4)).toBe("4.21 TB");
+  });
+
+  it("picks an axis unit for the largest bar", () => {
+    expect(axisUnit(500)).toEqual({ label: "KB", divisor: 1024 });
+    expect(axisUnit(5 * 1024 ** 2).label).toBe("MB");
+    expect(axisUnit(5 * BYTES_PER_GB).label).toBe("GB");
+    expect(axisUnit(5 * 1024 ** 4).label).toBe("TB");
   });
 });

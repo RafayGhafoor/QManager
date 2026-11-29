@@ -234,3 +234,28 @@ export function formatGb(bytes: number): string {
   const digits = gb >= 100 ? 0 : gb >= 10 ? 1 : 2;
   return gb.toFixed(digits);
 }
+
+/**
+ * A byte total in three significant figures ("976 GB", "86.8 GB", "4.21 TB"):
+ * a running counter is read for its size. Binary steps under decimal-looking
+ * labels, as every other size on the dashboard.
+ */
+export function formatBytesShort(bytes: number): string {
+  const units = ["B", "KB", "MB", "GB", "TB"];
+  let v = bytes;
+  let i = 0;
+  while (v >= 1024 && i < units.length - 1) {
+    v /= 1024;
+    i++;
+  }
+  const digits = i === 0 || v >= 100 ? 0 : v >= 10 ? 1 : 2;
+  return `${v.toFixed(digits)} ${units[i]}`;
+}
+
+/** The unit a chart axis should use for a series whose largest value is `maxBytes`. */
+export function axisUnit(maxBytes: number): { label: "KB" | "MB" | "GB" | "TB"; divisor: number } {
+  if (maxBytes >= 1024 ** 4) return { label: "TB", divisor: 1024 ** 4 };
+  if (maxBytes >= 1024 ** 3) return { label: "GB", divisor: 1024 ** 3 };
+  if (maxBytes >= 1024 ** 2) return { label: "MB", divisor: 1024 ** 2 };
+  return { label: "KB", divisor: 1024 };
+}
