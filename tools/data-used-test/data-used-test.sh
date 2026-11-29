@@ -2,8 +2,13 @@
 # data-used-test.sh — dev-only test of scripts/usr/lib/qmanager/data_used.sh
 # under the device's BusyBox sh. Fakes sysfs, boot_id and the state dirs in a
 # scratch dir; never touches the live poller's files.
-#   usage: sh data-used-test.sh /path/to/data_used.sh
+#   usage: sh data-used-test.sh /path/to/data_used.sh [/path/to/net_traffic.sh]
+# The first block of cases forces DU_IFACE=rmnet_ipa0 (the explicit override);
+# the second block (default-route auto-detect) clears it and fakes /proc/net/route.
 LIB="${1:?path to data_used.sh}"
+QM_LIB_DIR="${2:+$(dirname "$2")}"
+[ -n "$QM_LIB_DIR" ] || QM_LIB_DIR="$(dirname "$LIB")"
+export QM_LIB_DIR
 T="${TMPDIR:-/tmp}/du_test.$$"
 rm -rf "$T"
 mkdir -p "$T/sys/rmnet_ipa0/statistics" "$T/run" "$T/state"
@@ -12,6 +17,9 @@ trap 'rm -rf "$T"' EXIT
 qlog_info() { :; }
 qlog_warn() { :; }
 DU_SYS_DIR="$T/sys"
+DU_IFACE=rmnet_ipa0
+NT_ROUTE_FILE="$T/route"
+NT_SYS_DIR="$T/sys"
 DU_BOOT_ID_FILE="$T/boot_id"
 DU_STATE_DIR="$T/state"
 DU_RUN_DIR="$T/run"
@@ -230,6 +238,88 @@ check "old state + wds no delta" 500 "$(val rx_bytes state)"
 check "old state + wds source" wds "$(val source state)"
 check "cgi source expr" wds "$(jq -r 'if .source == "wds" then "wds" else "netdev" end' "$T/run/data_used.json")"
 check "cgi source default" netdev "$(echo "$OLD" | jq -r 'if .source == "wds" then "wds" else "netdev" end')"
+
+# =============================================================================
+# Default-route auto-detect (DU_IFACE empty), fake /proc/net/route
+# =============================================================================
+DU_IFACE=""
+mkdir -p "$T/sys/rmnet_mhi0.1/statistics" "$T/sys/rmnet_mhi0/statistics" "$T/sys/br-lan/statistics"
+TAB=$(printf '\t')
+route() { printf 'Iface\tDestination\tGateway\tFlags\tRefCnt\tUse\tMetric\tMask\tMTU\tWindow\tIRTT\n%s\t00000000\t01A5CE0A\t0003\t0\t0\t0\t00000000\t0\t0\t0\n' "$1" > "$T/route"; }
+setif() { echo "$2" > "$T/sys/$1/statistics/rx_bytes"; echo "$3" > "$T/sys/$1/statistics/tx_bytes"; }
+rm -f "$T/state/data_used.json" "$T/run/qmi.env"
+echo "b-9" > "$T/boot_id"
+_NOW=1792500000
+# 21. the measured board: rmnet_ipa0 absent, default route on rmnet_mhi0.1, parent
+#     rmnet_mhi0 carries the same bytes and must not be summed
+rm -f "$T/sys/rmnet_ipa0/statistics/rx_bytes" "$T/sys/rmnet_ipa0/statistics/tx_bytes"
+route rmnet_mhi0.1
+setif rmnet_mhi0.1 1000 100
+setif rmnet_mhi0 1000 100
+run 0
+check "auto: baseline" 0 "$(val rx_bytes state)"
+check "auto: present" true "$(val iface_present run)"
+check "auto: iface recorded" rmnet_mhi0.1 "$(val iface state)"
+setif rmnet_mhi0.1 1600 140
+setif rmnet_mhi0 1600 140
+run 1
+check "auto: delta rx (not doubled)" 600 "$(val rx_bytes state)"
+check "auto: delta tx" 40 "$(val tx_bytes state)"
+check "auto: source netdev" netdev "$(val source state)"
+# 22. interface change: re-baseline, nothing added, no reset counted
+route br-lan
+setif br-lan 5000000 5000000
+run 1
+check "iface change: no delta rx" 600 "$(val rx_bytes state)"
+check "iface change: no reset" 0 "$(val iface_resets state)"
+check "iface change: iface" br-lan "$(val iface state)"
+check "iface change: prev" 5000000 "$(val prev_rx state)"
+setif br-lan 5000900 5000050
+run 1
+check "after change: deltas resume rx" 1500 "$(val rx_bytes state)"
+check "after change: deltas resume tx" 90 "$(val tx_bytes state)"
+# 23. same interface comes back after a data-call restart: counter restarted at 0
+route rmnet_mhi0.1
+setif rmnet_mhi0.1 300 30
+run 1
+check "back on mhi: re-baseline (other iface)" 1500 "$(val rx_bytes state)"
+setif rmnet_mhi0.1 100 10
+run 1
+check "counter backwards: restart adds cur" 1600 "$(val rx_bytes state)"
+check "counter backwards: reset counted" 1 "$(val iface_resets state)"
+# 24. no default route: state kept, iface_present false
+: > "$T/route"
+run 1
+check "no route: totals kept" 1600 "$(val rx_bytes state)"
+check "no route: not present" false "$(val iface_present run)"
+# 25. override wins over the route
+route rmnet_mhi0.1
+DU_IFACE=br-lan
+setif br-lan 5001000 5000060
+run 1
+check "override: uses the forced iface" br-lan "$(val iface state)"
+DU_IFACE=""
+# 26. a pre-fix state file (iface rmnet_ipa0, stuck at 0) re-baselines on upgrade
+OLD='{"schema":1,"rx_bytes":0,"tx_bytes":0,"since":1792400000,"updated":1792400000,"iface":"rmnet_ipa0","source":"netdev","iface_present":false,"iface_resets":0,"boot_id":"b-9","prev_rx":0,"prev_tx":0}'
+echo "$OLD" > "$T/state/data_used.json"
+setif rmnet_mhi0.1 7777777 777777
+run 0
+check "pre-fix file: nothing added" 0 "$(val rx_bytes state)"
+check "pre-fix file: now on the route iface" rmnet_mhi0.1 "$(val iface state)"
+setif rmnet_mhi0.1 7778777 777877
+run 1
+check "pre-fix file: counts from here" 1000 "$(val rx_bytes state)"
+# 27. 64-bit counters on the auto path
+rm -f "$T/state/data_used.json"
+setif rmnet_mhi0.1 9000000000000 1
+run 0
+setif rmnet_mhi0.1 9000000012345 1
+run 1
+check "auto: 64-bit delta" 12345 "$(val rx_bytes state)"
+# 28. corrupt iface field in the state file -> start fresh (counts nothing wrong)
+echo '{"schema":1,"rx_bytes":5,"tx_bytes":5,"since":1,"iface":"a b;c","prev_rx":1,"prev_tx":1}' > "$T/state/data_used.json"
+run 0
+check "corrupt iface: restarted from zero" 0 "$(val rx_bytes state)"
 
 echo "fails=$fails"
 [ "$fails" -eq 0 ]

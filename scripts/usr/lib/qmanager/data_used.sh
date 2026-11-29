@@ -21,8 +21,12 @@
 #           and qmi_mono (CLOCK_BOOTTIME seconds of the last good read) is
 #           0..DU_WDS_MAX_AGE s behind /proc/uptime. The file is parsed, never
 #           sourced: it must not touch the qmi_* globals qmi_merge.sh owns.
-#   netdev  fallback: rmnet_ipa0 statistics (aggregate WAN parent of
-#           rmnet_data*; rx is download on SDX55/65/7X).
+#   netdev  fallback: the DEFAULT-ROUTE interface's statistics (first UP default
+#           route in /proc/net/route, net_traffic.sh nt_default_iface; on the
+#           Suncomm X75 that is rmnet_mhi0.1, whose parent rmnet_mhi0 carries
+#           the same bytes, so interfaces are never summed). The old fixed
+#           default rmnet_ipa0 does not exist on that board and left the total
+#           stuck at 0. DU_IFACE, when set, still forces one interface.
 #
 # Counter rules (docs/features/data-used.md), applied to the chosen source:
 #   cur >= prev               add cur - prev
@@ -31,6 +35,9 @@
 #   source switched           wds <-> netdev: prev = the new source's cur, add
 #                             nothing (never a cross-source delta), not counted
 #                             in iface_resets
+#   netdev interface changed   the default route moved to another interface (or
+#                             a pre-fix state file's rmnet_ipa0): re-baseline,
+#                             add nothing, not counted in iface_resets
 #   boot_id changed           same as a restart, on the first sample of the boot
 #   no state file             baseline only (bytes from before install are not ours)
 #   no source readable        skip the sample, iface_present=false
@@ -40,8 +47,16 @@
 [ -n "$_QM_DATA_USED_LOADED" ] && return 0
 _QM_DATA_USED_LOADED=1
 
+# net_traffic.sh owns the default-route detection (shared with the poller's live
+# traffic). Missing lib: no auto-detect, so only an explicit DU_IFACE can count.
+if ! command -v nt_default_iface >/dev/null 2>&1; then
+    [ -f "${QM_LIB_DIR:-/usr/lib/qmanager}/net_traffic.sh" ] && . "${QM_LIB_DIR:-/usr/lib/qmanager}/net_traffic.sh"
+fi
+command -v nt_default_iface >/dev/null 2>&1 || nt_default_iface() { _NT_IF=""; }
+
 # Overridable for tools/data-used-test/data-used-test.sh.
-: "${DU_IFACE:=rmnet_ipa0}"
+# DU_IFACE: force one netdev; empty (the default) = the default-route interface.
+: "${DU_IFACE:=}"
 : "${DU_SYS_DIR:=/sys/class/net}"
 : "${DU_BOOT_ID_FILE:=/proc/sys/kernel/random/boot_id}"
 : "${DU_STATE_DIR:=/usrdata/qmanager}"
@@ -68,6 +83,8 @@ _du_resets=0
 _du_present=false
 _du_boot=""
 _du_src="netdev"       # source of _du_prev_*: wds | netdev
+_du_iface=""           # netdev _du_prev_* belong to ("" = unknown)
+_du_cur_if=""          # netdev read by the sample in progress
 _du_wr=""
 _du_wx=""
 _du_mode="baseline"    # baseline | rebase | delta
@@ -86,7 +103,7 @@ _du_now() {
 _du_json() {
     printf '{"schema":%s,"rx_bytes":%s,"tx_bytes":%s,"since":%s,"updated":%s,"iface":"%s","source":"%s","iface_present":%s,"iface_resets":%s,"boot_id":"%s","prev_rx":%s,"prev_tx":%s}\n' \
         "$DU_SCHEMA" "$_du_rx" "$_du_tx" "$_du_since" "$_du_updated" \
-        "$DU_IFACE" "$_du_src" "$_du_present" "$_du_resets" "$_du_boot" \
+        "$_du_iface" "$_du_src" "$_du_present" "$_du_resets" "$_du_boot" \
         "$_du_prev_rx" "$_du_prev_tx"
 }
 
@@ -180,8 +197,15 @@ _du_sample() {
         _s="wds"
     else
         _s="netdev"
-        { read -r _r < "$DU_SYS_DIR/$DU_IFACE/statistics/rx_bytes"; } 2>/dev/null
-        { read -r _x < "$DU_SYS_DIR/$DU_IFACE/statistics/tx_bytes"; } 2>/dev/null
+        _du_cur_if="$DU_IFACE"
+        if [ -z "$_du_cur_if" ]; then
+            nt_default_iface
+            _du_cur_if="$_NT_IF"
+        fi
+        # No default route (data call down) and no override: nothing to read.
+        [ -n "$_du_cur_if" ] || { _du_present=false; return 1; }
+        { read -r _r < "$DU_SYS_DIR/$_du_cur_if/statistics/rx_bytes"; } 2>/dev/null
+        { read -r _x < "$DU_SYS_DIR/$_du_cur_if/statistics/tx_bytes"; } 2>/dev/null
         case "$_r" in ''|*[!0-9]*) _du_present=false; return 1 ;; esac
         case "$_x" in ''|*[!0-9]*) _du_present=false; return 1 ;; esac
     fi
@@ -202,6 +226,9 @@ _du_sample() {
             if [ "$_s" != "$_du_src" ]; then
                 # Two unrelated counters: re-baseline, never add across them.
                 qlog_info "data_used: source $_du_src -> $_s; re-baselined (rx prev $_du_prev_rx -> $_r)"
+            elif [ "$_s" = "netdev" ] && [ "$_du_cur_if" != "$_du_iface" ]; then
+                # The default route moved: counters of two interfaces, no delta.
+                qlog_info "data_used: interface ${_du_iface:-?} -> $_du_cur_if; re-baselined"
             elif [ "$_r" -lt "$_du_prev_rx" ] || [ "$_x" -lt "$_du_prev_tx" ]; then
                 _du_resets=$((_du_resets + 1))
                 _du_rx=$((_du_rx + _r))
@@ -216,6 +243,11 @@ _du_sample() {
     if [ "$_r" != "$_du_prev_rx" ] || [ "$_x" != "$_du_prev_tx" ] \
         || [ "$_s" != "$_du_src" ]; then
         _du_dirty=1
+    fi
+    # The interface the prev counters belong to (wds counters have none).
+    if [ "$_s" = "netdev" ]; then
+        [ "$_du_cur_if" != "$_du_iface" ] && _du_dirty=1
+        _du_iface="$_du_cur_if"
     fi
     _du_prev_rx="$_r"
     _du_prev_tx="$_x"
@@ -232,7 +264,8 @@ _du_load() {
                     (.since // 0), (.iface_resets // 0), (.prev_rx // 0),
                     (.prev_tx // 0),
                     (if (.boot_id // "") == "" then "-" else .boot_id end),
-                    (if .source == "wds" then "wds" else "netdev" end)]
+                    (if .source == "wds" then "wds" else "netdev" end),
+                    (if (.iface // "") == "" then "-" else .iface end)]
                    | map(tostring) | join(" ")' "$DU_STATE_FILE" 2>/dev/null)
     [ -n "$_line" ] || return 1
     local _noglob
@@ -242,7 +275,7 @@ _du_load() {
     # shellcheck disable=SC2086
     set -- $_line
     [ "$_noglob" -eq 0 ] && set +f
-    [ "$#" -eq 9 ] || return 1
+    [ "$#" -eq 10 ] || return 1
     [ "$1" = "$DU_SCHEMA" ] || return 1
     local _v
     for _v in "$2" "$3" "$4" "$5" "$6" "$7"; do
@@ -257,6 +290,13 @@ _du_load() {
     _du_file_boot="$8"
     # Files from before the WDS source have no "source": their prev is netdev.
     _du_src="$9"
+    # Interface the stored prev counters belong to; the charset is the one
+    # nt_default_iface accepts, anything else is a corrupt field.
+    _du_iface="${10}"
+    case "$_du_iface" in
+        -) _du_iface="" ;;
+        *[!A-Za-z0-9_.-]*) return 1 ;;
+    esac
     return 0
 }
 
