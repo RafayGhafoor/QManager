@@ -532,6 +532,18 @@ export const SPEEDTEST = {
 } as const;
 
 /**
+ * Speed test dialog History view geometry, shared by the view and its skeleton:
+ * ONE chart height in every state so loading never shifts layout.
+ */
+export const SPEEDTEST_HISTORY = {
+  CHART_BOX: "h-[168px] w-full",
+  Y_AXIS_W: 40,
+  MARGIN: { top: 8, right: 8, bottom: 0, left: 0 },
+  ROW_SKELETONS: 3,
+  ROW_H: "h-[4.5rem]",
+} as const;
+
+/**
  * A tile disc’s two tones.
  *
  * SOLID role colour, not a container. A disc is an accent MARK — the glyph
