@@ -82,6 +82,9 @@ st_dir() {
     ST_OUT="$ST_DIR/output"
     ST_ERR="$ST_DIR/error"
     ST_TIMEOUT="$ST_DIR/timeout"
+    # Radio snapshot taken mid-download (the poller's L1 block describes the
+    # saturated link only while the test is still pulling data).
+    ST_SNAP="$ST_DIR/snap"
     ST_CANCEL="$ST_DIR/cancelled"
     ST_RESULT="$ST_DIR/result.json"
     ST_FAILED="$ST_DIR/failed.json"
@@ -329,7 +332,9 @@ st_archive() {
     _ar_ts=$(st_now)
     case "$_ar_ts" in ''|*[!0-9]*) _ar_ts=0 ;; esac
     [ "$_ar_ts" -ge "$ST_SANE_EPOCH" ] || _ar_ts=0
-    _ar_snap=$(st_snapshot)
+    _ar_snap=""
+    [ -s "$ST_SNAP" ] && read -r _ar_snap < "$ST_SNAP" 2>/dev/null
+    case "$_ar_snap" in '{'*'}') ;; *) _ar_snap=$(st_snapshot) ;; esac
     _ar_row=$(printf '%s' "$1" | jq -c --argjson ts "$_ar_ts" --arg trig "$ST_META_TRIGGER" --argjson snap "$_ar_snap" '
         def r1: ((. * 10) + 0.5 | floor) / 10;
         {ts: $ts, trigger: $trig,
@@ -431,6 +436,11 @@ st_watchdog() {
         if [ "$_wd_cur" != "$_wd_sz" ]; then
             _wd_sz="$_wd_cur"
             _wd_last="$ST_MONO"
+            # Snapshot once, after ~4 s of download progress (the poller's L1
+            # sample has then seen the saturated link at least once).
+            if [ ! -s "$ST_SNAP" ] && tail -n 1 "$ST_OUT" 2>/dev/null | grep -q '"type":"download".*"elapsed":[4-9][0-9][0-9][0-9]'; then
+                st_snapshot > "$ST_SNAP.tmp" 2>/dev/null && mv -f "$ST_SNAP.tmp" "$ST_SNAP"
+            fi
         fi
         _wd_why=""
         if [ $((ST_MONO - _wd_t0)) -ge "$ST_MAX_RUN_S" ]; then
@@ -498,7 +508,7 @@ _st_start_locked() {
     fi
 
     rm -f "$ST_OUT" "$ST_ERR" "$ST_RESULT" "$ST_FAILED" "$ST_READY" "$ST_CHILD" \
-          "$ST_TIMEOUT" "$ST_CANCEL" "$ST_PID_FILE"
+          "$ST_TIMEOUT" "$ST_CANCEL" "$ST_PID_FILE" "$ST_SNAP"
     printf 'trigger=%s\nserver=%s\n' "$_ss_trig" "$_ss_sid" > "$ST_META"
     st_now > "$ST_DIR/last_$_ss_trig"
     if [ "$_ss_trig" = scheduled ]; then
