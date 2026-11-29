@@ -547,5 +547,131 @@
       "scc": "{{tech}} SCC",
       "released": "Rilasciata"
     }
+  },
+  "traffic": {
+    "label": "Traffico in tempo reale",
+    "download": "Download",
+    "upload": "Upload",
+    "unit_mbit": "Mbit/s",
+    "unit_kbit": "kbit/s",
+    "peak": "Picco",
+    "chart_aria": "Velocità di download e upload negli ultimi 5 minuti",
+    "waiting": "In attesa della prima lettura",
+    "unavailable": "Traffico in tempo reale non disponibile"
+  },
+  "data_used": {
+    "title": "Consumo dati",
+    "description": "Totali giornalieri e mensili e il tuo limite mensile.",
+    "expand_aria": "Apri il consumo dati",
+    "close_aria": "Chiudi",
+    "view_aria": "Intervallo",
+    "view_daily": "Giornaliero",
+    "view_monthly": "Mensile",
+    "chart_daily_aria": "Download e upload per giorno, ultimi 30 giorni",
+    "chart_monthly_aria": "Download e upload per mese di fatturazione",
+    "download": "Download",
+    "upload": "Upload",
+    "total": "Totale",
+    "busiest_day": "Giorno di maggior traffico",
+    "busiest_month": "Mese di maggior traffico",
+    "partial_note": "Il conteggio è iniziato a metà di questo mese.",
+    "empty_title": "Ancora nessun totale giornaliero",
+    "empty_description": "I totali compaiono quando l'orologio è impostato e il traffico è stato conteggiato.",
+    "this_month": "Questo mese",
+    "of_quota": "{{used}} di {{quota}} GB",
+    "pct_used": "{{pct}}% usato",
+    "quota_title": "Limite mensile",
+    "quota_none": "Nessun limite impostato",
+    "quota_field": "Limite",
+    "reset_field": "Si azzera il giorno",
+    "resets_on": "Si azzera il {{date}}",
+    "quota_warn": "Quasi esaurito",
+    "quota_full": "Limite raggiunto",
+    "save": "Salva limite",
+    "remove": "Rimuovi limite",
+    "blocked_invalid": "Inserisci un numero maggiore di 0, fino a 100000.",
+    "blocked_unchanged": "Nessuna modifica da salvare.",
+    "toast_saved": "Limite salvato.",
+    "toast_failed": "Impossibile salvare il limite.",
+    "toast_cleared": "Limite rimosso.",
+    "toast_clear_failed": "Impossibile rimuovere il limite."
+  },
+  "limiting": {
+    "title": "Cosa limita la velocità",
+    "description": "Una stima di ciò che il collegamento può portare e di ciò che lo frena.",
+    "ceiling": "Massimo stimato",
+    "ceiling_hint": "Il massimo che il collegamento potrebbe portare con la qualità del segnale e il numero di flussi d'antenna attuali, calcolato dalle portanti in uso. È una stima, non una misura.",
+    "now": "Download ora",
+    "of_ceiling": "{{pct}}% della stima",
+    "whole_cell": "Con tutta la cella a disposizione: {{value}}",
+    "idle_note": "Nessun download in corso: la tua quota della cella non può essere valutata.",
+    "readings_off": "Letture dettagliate disattivate",
+    "readings_off_hint": "Su questa unità non vengono lette modulazione, livelli MIMO e uso dei blocchi di risorse: è una stima approssimativa ricavata da qualità del segnale e antenne.",
+    "factors_title": "Cosa lo frena",
+    "factors_hint": "I livelli MIMO sono flussi di dati paralleli, ciascuno con la propria antenna. I blocchi di risorse sono le porzioni di capacità della cella condivise da tutti i connessi.",
+    "none": "Al momento nulla frena il collegamento.",
+    "empty_title": "Dati insufficienti per una stima",
+    "empty_description": "La stima richiede le portanti attive e la loro larghezza di banda.",
+    "error_title": "In attesa del modem",
+    "error_description": "La stima tornerà quando il modem risponderà di nuovo.",
+    "factor": {
+      "layers": "Solo {{used}} livelli MIMO su {{max}}",
+      "antenna": "Alcune antenne sono molto più deboli",
+      "antenna_detail": "{{ports}}: fino a {{db}} dB più deboli dell'antenna migliore.",
+      "busy": "Cella occupata: ottieni il {{pct}}% dei suoi blocchi di risorse",
+      "modulation": "Il segnale debole abbassa la modulazione a {{modulation}}",
+      "modulation_detail": "Il rapporto segnale/rumore è {{sinr}} dB; la modulazione migliore richiede un segnale più pulito.",
+      "single_carrier": "Una sola portante 5G, larga {{bw}} MHz",
+      "single_carrier_detail": "Una seconda portante o un canale più largo alzerebbe il massimo.",
+      "lte_only": "Nessuna portante 5G in uso",
+      "lte_only_detail": "Solo il 4G sta portando il tuo traffico."
+    }
+  },
+  "services": {
+    "title": "Servizi",
+    "name": {
+      "nanoproxy": "Proxy",
+      "prx_tunnel": "Tunnel proxy",
+      "smartdns": "SmartDNS",
+      "video_optimizer": "Ottimizzatore video",
+      "data_call": "Dati mobili"
+    },
+    "state": {
+      "ok": "In esecuzione",
+      "down": "Non in esecuzione",
+      "off": "Disattivato",
+      "unknown": "Non determinabile"
+    },
+    "detail_no_cm": "La connessione dati non è gestita",
+    "detail_no_route": "Nessun percorso verso Internet"
+  },
+  "storage_notice": {
+    "title": "Spazio libero insufficiente per gli aggiornamenti",
+    "description": "{{free}} MB liberi, ne servono {{required}} MB.",
+    "action": "Aggiornamento software"
+  },
+  "restarts": {
+    "label": "Ultimo riavvio",
+    "hint": "Perché il router si è avviato l'ultima volta e quanti riavvii sono stati registrati di recente. Apri la cronologia cella per vederli nei grafici.",
+    "cause": {
+      "power_loss": "Perdita di alimentazione",
+      "restart": "Riavvio",
+      "planned": "Riavvio programmato",
+      "unknown": "Causa sconosciuta"
+    },
+    "none": "Nessuno registrato",
+    "count_7d": "{{n}} in 7 giorni",
+    "count_recent": "{{n}} registrati"
+  },
+  "cell_lock": {
+    "lte": "Blocco cella LTE attivo",
+    "nr": "Blocco cella 5G attivo"
+  },
+  "timezone_banner": {
+    "title": "L'orologio del router è impostato su {{router}}; il tuo browser usa {{browser}}.",
+    "action": "Usa il mio fuso orario",
+    "dismiss": "Ignora",
+    "toast_saved": "Fuso orario del router impostato su {{zone}}.",
+    "toast_failed": "Impossibile cambiare il fuso orario."
   }
 }

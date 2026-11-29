@@ -547,5 +547,131 @@
       "scc": "{{tech}} 輔載波",
       "released": "已釋放"
     }
+  },
+  "traffic": {
+    "label": "即時流量",
+    "download": "下載",
+    "upload": "上傳",
+    "unit_mbit": "Mbit/s",
+    "unit_kbit": "kbit/s",
+    "peak": "峰值",
+    "chart_aria": "最近 5 分鐘的下載與上傳速率",
+    "waiting": "等待第一筆讀數",
+    "unavailable": "即時流量無法使用"
+  },
+  "data_used": {
+    "title": "流量用量",
+    "description": "每日與每月合計，以及您的每月流量額度。",
+    "expand_aria": "開啟流量用量",
+    "close_aria": "關閉",
+    "view_aria": "時間範圍",
+    "view_daily": "每日",
+    "view_monthly": "每月",
+    "chart_daily_aria": "最近 30 天每天的下載與上傳",
+    "chart_monthly_aria": "每個結算月的下載與上傳",
+    "download": "下載",
+    "upload": "上傳",
+    "total": "合計",
+    "busiest_day": "流量最大的一天",
+    "busiest_month": "流量最大的月份",
+    "partial_note": "本月中途才開始計數。",
+    "empty_title": "尚無每日合計",
+    "empty_description": "設定好時鐘並統計到流量後，合計會顯示在這裡。",
+    "this_month": "本月",
+    "of_quota": "{{used}} / {{quota}} GB",
+    "pct_used": "已用 {{pct}}%",
+    "quota_title": "每月額度",
+    "quota_none": "未設定額度",
+    "quota_field": "額度",
+    "reset_field": "每月重置日",
+    "resets_on": "{{date}} 重置",
+    "quota_warn": "即將用完",
+    "quota_full": "已達額度",
+    "save": "儲存額度",
+    "remove": "移除額度",
+    "blocked_invalid": "請輸入大於 0 且不超過 100000 的數字。",
+    "blocked_unchanged": "沒有需要儲存的變更。",
+    "toast_saved": "額度已儲存。",
+    "toast_failed": "無法儲存額度。",
+    "toast_cleared": "額度已移除。",
+    "toast_clear_failed": "無法移除額度。"
+  },
+  "limiting": {
+    "title": "限制速度的因素",
+    "description": "對目前連線承載能力的估算，以及拖慢它的原因。",
+    "ceiling": "估算上限",
+    "ceiling_hint": "依目前訊號品質與天線資料流數量，由正在使用的載波推算出的連線最大承載速率。這是估算值，不是實測值。",
+    "now": "目前下載",
+    "of_ceiling": "佔估算值的 {{pct}}%",
+    "whole_cell": "獨占整個小區時：{{value}}",
+    "idle_note": "目前沒有下載，無法判斷您佔用小區資源的比例。",
+    "readings_off": "詳細讀數已關閉",
+    "readings_off_hint": "此裝置未讀取調變方式、MIMO 層數與資源區塊使用情況，因此這是根據訊號品質與天線推算的粗略估計。",
+    "factors_title": "拖慢速度的原因",
+    "factors_hint": "MIMO 層是平行的資料流，每層需要各自的天線。資源區塊是小區容量中由所有已連線使用者共享的份額。",
+    "none": "目前沒有拖慢連線的因素。",
+    "empty_title": "暫時無法估算",
+    "empty_description": "估算需要目前的作用中載波及其頻寬。",
+    "error_title": "等待數據機",
+    "error_description": "數據機恢復回應後，估算會重新出現。",
+    "factor": {
+      "layers": "僅使用 {{used}} / {{max}} 個 MIMO 層",
+      "antenna": "部分天線明顯偏弱",
+      "antenna_detail": "{{ports}}：比最強天線弱最多 {{db}} dB。",
+      "busy": "小區繁忙：您只分到 {{pct}}% 的資源區塊",
+      "modulation": "訊號偏弱，調變降為 {{modulation}}",
+      "modulation_detail": "訊噪比為 {{sinr}} dB；最高階調變需要更乾淨的訊號。",
+      "single_carrier": "只有一個 5G 載波，頻寬 {{bw}} MHz",
+      "single_carrier_detail": "增加載波或更寬的通道會提高上限。",
+      "lte_only": "未使用 5G 載波",
+      "lte_only_detail": "目前只有 4G 在承載您的流量。"
+    }
+  },
+  "services": {
+    "title": "服務",
+    "name": {
+      "nanoproxy": "代理",
+      "prx_tunnel": "代理通道",
+      "smartdns": "SmartDNS",
+      "video_optimizer": "影片最佳化",
+      "data_call": "行動數據"
+    },
+    "state": {
+      "ok": "執行中",
+      "down": "未執行",
+      "off": "已關閉",
+      "unknown": "無法確定"
+    },
+    "detail_no_cm": "資料連線未被管理",
+    "detail_no_route": "沒有通往網際網路的路由"
+  },
+  "storage_notice": {
+    "title": "可用空間不足，無法更新",
+    "description": "可用 {{free}} MB，需要 {{required}} MB。",
+    "action": "軟體更新"
+  },
+  "restarts": {
+    "label": "上次重新啟動",
+    "hint": "路由器上次啟動的原因，以及近期記錄的重新啟動次數。開啟基地台歷史記錄可在圖表上查看。",
+    "cause": {
+      "power_loss": "斷電",
+      "restart": "重新啟動",
+      "planned": "計畫性重新啟動",
+      "unknown": "原因未知"
+    },
+    "none": "尚無記錄",
+    "count_7d": "7 天內 {{n}} 次",
+    "count_recent": "已記錄 {{n}} 次"
+  },
+  "cell_lock": {
+    "lte": "LTE 小區鎖定已開啟",
+    "nr": "5G 小區鎖定已開啟"
+  },
+  "timezone_banner": {
+    "title": "路由器時鐘設定為 {{router}}，而您的瀏覽器使用 {{browser}}。",
+    "action": "使用我的時區",
+    "dismiss": "忽略",
+    "toast_saved": "路由器時區已設定為 {{zone}}。",
+    "toast_failed": "無法變更時區。"
   }
 }

@@ -67,7 +67,8 @@ export type BannerRole =
   | "in-progress"
   | "success"
   | "override"
-  | "deferred-reboot";
+  | "deferred-reboot"
+  | "info";
 
 type RoleMeta = {
   /** Solid tonal container + its measured ink. */
@@ -133,6 +134,16 @@ const ROLE_META: Record<BannerRole, RoleMeta> = {
     disc: "bg-surface-container-high text-on-surface-variant",
     icon: InfoIcon,
     ariaRole: "note",
+  },
+  // A dismissible notice that is neither a fault nor a success: a fact the user
+  // may act on or wave away (the dashboard's time-zone mismatch). Brand ramp,
+  // per The Info-Is-Brand Rule.
+  info: {
+    container: "bg-primary-container text-on-primary-container",
+    disc: "bg-primary text-primary-foreground",
+    icon: InfoIcon,
+    ariaRole: "status",
+    dismissible: true,
   },
   "deferred-reboot": {
     container: "bg-warning-container text-on-warning-container",

@@ -21,6 +21,10 @@ import { SignalHistoryComponent } from "./signal-history";
 import RecentActivitiesComponent from "./recent-activities";
 import DeviceMetricsComponent from "./device-metrics";
 import ConnectionQualityComponent from "./connection-quality";
+import { LimitingSpeedCard } from "./limiting-speed-card";
+import { ServicesStrip } from "./services-strip";
+import { StorageNotice } from "./storage-notice";
+import { TimezoneBanner } from "./timezone-banner";
 
 const DEFAULT_POLL_MS = 2000;
 const POLL_BUFFER_MS = 250; // Small lag past each daemon write to avoid catching a half-written cache
@@ -111,6 +115,12 @@ const HomeComponent = () => {
         />
       </motion.div>
 
+      {/* Notices: each renders nothing unless its condition holds, and each is a
+          direct grid child (like the stale banner above) rather than a cascade
+          beat, because a banner owns its own entrance. */}
+      <StorageNotice className={BAND.FULL} />
+      <TimezoneBanner className={BAND.FULL} />
+
       {/* Beat 2 — the hero band. A nested grid with the SAME five columns and
           gutter as the page grid, so folding the two columns into one cascade
           child changes the tree without changing a resolved column width. */}
@@ -189,6 +199,21 @@ const HomeComponent = () => {
         </motion.div>
       </motion.div>
 
+      {/* Beat 3b — what is limiting speed. A self-contained card with a stable
+          id (`data-card-id`), so a later hide/reorder layer can address it
+          without reaching into the card. */}
+      <motion.div
+        className={BAND.FULL}
+        variants={staggerItem}
+        data-card-id="limiting-speed"
+      >
+        <LimitingSpeedCard
+          status={data}
+          isLoading={isLoading}
+          modemReachable={data?.modem_reachable ?? false}
+        />
+      </motion.div>
+
       {/* Beat 4 — the three cards that share one shell. */}
       <motion.div className={BAND.TRIO} variants={staggerContainer}>
         <motion.div variants={staggerItem} className={BAND.STRETCH}>
@@ -212,6 +237,17 @@ const HomeComponent = () => {
         <motion.div variants={staggerItem} className={BAND.STRETCH}>
           <RecentActivitiesComponent />
         </motion.div>
+      </motion.div>
+
+      {/* Services strip. `empty:hidden` because the strip renders nothing when
+          the endpoint is unavailable, and an empty grid cell would still pay a
+          24px gap. */}
+      <motion.div
+        className={cn(BAND.FULL, "empty:hidden")}
+        variants={staggerItem}
+        data-card-id="services"
+      >
+        <ServicesStrip />
       </motion.div>
 
       {/* Beat 5 — Signal History gets the cascade's last beat, which is now an

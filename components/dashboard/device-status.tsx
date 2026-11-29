@@ -21,6 +21,7 @@ import { staggerRows, staggerRowItem } from "@/lib/motion";
 
 import { formatUptime, type DeviceStatus } from "@/types/modem-status";
 import packageJson from "@/package.json";
+import { RestartsRow } from "./restarts-row";
 
 import {
   ABSENT,
@@ -343,6 +344,9 @@ const DeviceStatusComponent = ({
                 );
               })}
             </motion.dl>
+
+            {/* Last restart: why the box stopped, beside how long it has run. */}
+            <RestartsRow />
 
             {/* Uptime tiles. `mt-auto` pins them to the floor of the stretched
                 panel so the card never ends in dead space.

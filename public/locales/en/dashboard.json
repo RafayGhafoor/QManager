@@ -547,5 +547,131 @@
       "scc": "{{tech}} SCC",
       "released": "Released"
     }
+  },
+  "traffic": {
+    "label": "Live traffic",
+    "download": "Download",
+    "upload": "Upload",
+    "unit_mbit": "Mbit/s",
+    "unit_kbit": "kbit/s",
+    "peak": "Peak",
+    "chart_aria": "Download and upload rate over the last 5 minutes",
+    "waiting": "Waiting for the first reading",
+    "unavailable": "Live traffic is unavailable"
+  },
+  "data_used": {
+    "title": "Data usage",
+    "description": "Daily and monthly totals, and your monthly quota.",
+    "expand_aria": "Open data usage",
+    "close_aria": "Close",
+    "view_aria": "Time span",
+    "view_daily": "Daily",
+    "view_monthly": "Monthly",
+    "chart_daily_aria": "Download and upload per day, last 30 days",
+    "chart_monthly_aria": "Download and upload per billing month",
+    "download": "Download",
+    "upload": "Upload",
+    "total": "Total",
+    "busiest_day": "Busiest day",
+    "busiest_month": "Busiest month",
+    "partial_note": "Counting began partway through this month.",
+    "empty_title": "No daily totals yet",
+    "empty_description": "Totals appear once the clock is set and traffic has been counted.",
+    "this_month": "This month",
+    "of_quota": "{{used}} of {{quota}} GB",
+    "pct_used": "{{pct}}% used",
+    "quota_title": "Monthly quota",
+    "quota_none": "No quota set",
+    "quota_field": "Quota",
+    "reset_field": "Resets on day",
+    "resets_on": "Resets {{date}}",
+    "quota_warn": "Nearly used up",
+    "quota_full": "Quota reached",
+    "save": "Save quota",
+    "remove": "Remove quota",
+    "blocked_invalid": "Enter a number above 0, up to 100000.",
+    "blocked_unchanged": "No changes to save.",
+    "toast_saved": "Quota saved.",
+    "toast_failed": "Couldn't save the quota.",
+    "toast_cleared": "Quota removed.",
+    "toast_clear_failed": "Couldn't remove the quota."
+  },
+  "limiting": {
+    "title": "What's limiting speed",
+    "description": "An estimate of what your link can carry, and what holds it back.",
+    "ceiling": "Estimated ceiling",
+    "ceiling_hint": "The most this link could carry at the current signal quality and number of antenna streams, worked out from the carriers in use. It is an estimate, not a measurement.",
+    "now": "Download now",
+    "of_ceiling": "{{pct}}% of the estimate",
+    "whole_cell": "With the whole cell to yourself: {{value}}",
+    "idle_note": "Not downloading right now, so your share of the cell can't be judged.",
+    "readings_off": "Detailed readings off",
+    "readings_off_hint": "Modulation, MIMO layers and resource-block use are not being read on this unit, so this is a rough estimate worked out from signal quality and antennas.",
+    "factors_title": "What holds it back",
+    "factors_hint": "MIMO layers are parallel data streams, each needing its own antenna. Resource blocks are the slices of the cell's capacity shared by everyone connected.",
+    "none": "Nothing is holding the link back right now.",
+    "empty_title": "Not enough to estimate yet",
+    "empty_description": "The estimate needs the active carriers and their bandwidth.",
+    "error_title": "Waiting for the modem",
+    "error_description": "The estimate returns once the modem answers again.",
+    "factor": {
+      "layers": "Only {{used}} of {{max}} MIMO layers",
+      "antenna": "Some antennas are much weaker",
+      "antenna_detail": "{{ports}}: up to {{db}} dB weaker than the best antenna.",
+      "busy": "Cell is busy: you get {{pct}}% of its resource blocks",
+      "modulation": "Weak signal lowers modulation to {{modulation}}",
+      "modulation_detail": "Signal-to-noise is {{sinr}} dB; the best modulation needs a cleaner signal.",
+      "single_carrier": "Only one 5G carrier, {{bw}} MHz wide",
+      "single_carrier_detail": "A second carrier or a wider channel would raise the ceiling.",
+      "lte_only": "No 5G carrier in use",
+      "lte_only_detail": "Only 4G is carrying your traffic."
+    }
+  },
+  "services": {
+    "title": "Services",
+    "name": {
+      "nanoproxy": "Proxy",
+      "prx_tunnel": "Proxy tunnel",
+      "smartdns": "SmartDNS",
+      "video_optimizer": "Video Optimizer",
+      "data_call": "Mobile data"
+    },
+    "state": {
+      "ok": "Running",
+      "down": "Not running",
+      "off": "Switched off",
+      "unknown": "Can't tell"
+    },
+    "detail_no_cm": "The data connection isn't being managed",
+    "detail_no_route": "No route to the internet"
+  },
+  "storage_notice": {
+    "title": "Not enough free space for updates",
+    "description": "{{free}} MB free, {{required}} MB needed.",
+    "action": "Software Update"
+  },
+  "restarts": {
+    "label": "Last restart",
+    "hint": "Why the router last started up, and how many restarts were recorded recently. Open Cell History to see them on the charts.",
+    "cause": {
+      "power_loss": "Power loss",
+      "restart": "Restart",
+      "planned": "Planned restart",
+      "unknown": "Unknown cause"
+    },
+    "none": "None recorded",
+    "count_7d": "{{n}} in 7 days",
+    "count_recent": "{{n}} recorded"
+  },
+  "cell_lock": {
+    "lte": "LTE cell lock on",
+    "nr": "5G cell lock on"
+  },
+  "timezone_banner": {
+    "title": "The router's clock is set to {{router}}; your browser uses {{browser}}.",
+    "action": "Use my time zone",
+    "dismiss": "Dismiss",
+    "toast_saved": "Router time zone set to {{zone}}.",
+    "toast_failed": "Couldn't change the time zone."
   }
 }

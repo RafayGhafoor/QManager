@@ -65,6 +65,14 @@ export function formatClock(value: unknown): string {
   return `${pad2(d.getHours())}:${pad2(d.getMinutes())}`;
 }
 
+/** Local `HH:MM:SS`, 24-hour: a hover label over a window of minutes. */
+export function formatClockSeconds(value: unknown): string {
+  const ms = toMs(value);
+  if (ms === null) return NO_DATE;
+  const d = new Date(ms);
+  return `${pad2(d.getHours())}:${pad2(d.getMinutes())}:${pad2(d.getSeconds())}`;
+}
+
 /** Local `MMM D, HH:MM` — a hover label, an event row, an "as of". */
 export function formatMoment(value: unknown): string {
   const ms = toMs(value);

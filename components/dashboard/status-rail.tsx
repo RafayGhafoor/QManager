@@ -22,6 +22,7 @@ import {
 } from "@/types/modem-status";
 import { cn } from "@/lib/utils";
 import { TAG_HEIGHT } from "./shapes";
+import { CellLockChips } from "./cell-lock-chips";
 
 // =============================================================================
 // The page-level status rail — Radio / Internet / Stale
@@ -552,6 +553,9 @@ export function DashboardStatusRail({
           <HintIcon label={t("network.antenna_label")}>{antennaDetail}</HintIcon>
         </motion.span>
       )}
+
+      {/* Cell lock: a fact, only while a lock is configured. */}
+      <CellLockChips />
     </motion.div>
   );
 }

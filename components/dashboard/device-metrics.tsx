@@ -30,7 +30,6 @@ import {
   formatDistance,
   formatTemperature,
 } from "@/types/modem-status";
-import { useDataUsed } from "@/hooks/use-data-used";
 import { useUnitPreferences } from "@/hooks/use-system-settings";
 import { useSpeedtest, type SpeedtestPhase } from "@/hooks/use-speedtest";
 import { formatSpeed, type SpeedtestProgressLine } from "@/types/speedtest";
@@ -52,6 +51,8 @@ import {
   VALUE_CLASS,
 } from "./shapes";
 import { PillRow } from "./pill-row";
+import { LiveTrafficRow, LiveTrafficSkeleton } from "./live-traffic-row";
+import { DataUsedRow } from "./data-used-row";
 import { SpeedtestDialog } from "./speedtest-dialog";
 import {
   MaterialSymbol,
@@ -89,23 +90,6 @@ const TEMP_WARN = 60; // °C
 const TEMP_DANGER = 75; // °C
 const CPU_WARN = 70; // percentage
 const CPU_DANGER = 90; // percentage
-
-/**
- * A Data Used total in three significant figures ("976 GB", "86.8 GB",
- * "4.21 TB"): a running counter is read for its size, and the shared
- * `formatBytes` fixed decimal would cost the row its label at phone width.
- */
-function formatTotal(bytes: number): string {
-  const units = ["B", "KB", "MB", "GB", "TB"];
-  let v = bytes;
-  let i = 0;
-  while (v >= 1024 && i < units.length - 1) {
-    v /= 1024;
-    i++;
-  }
-  const digits = i === 0 || v >= 100 ? 0 : v >= 10 ? 1 : 2;
-  return `${v.toFixed(digits)} ${units[i]}`;
-}
 
 /** `initializing` has no entry on purpose: it falls back to the generic label. */
 const PHASE_LABEL_KEY: Partial<Record<SpeedtestPhase, string>> = {
@@ -221,6 +205,7 @@ function MetricsSkeleton() {
           <Skeleton className={cn(METER_H, "w-full rounded-pill")} />
         </div>
       ))}
+      <LiveTrafficSkeleton />
       {Array.from({ length: 2 }).map((_, i) => (
         <Skeleton key={i} className="h-10 w-full rounded-pill" />
       ))}
@@ -258,12 +243,6 @@ const DeviceMetricsComponent = ({
   // CPU is /proc/stat on the box serving this page, so its chip is not gated.
   const isCpuHigh = cpu !== null && cpu >= CPU_WARN;
   const memPct = memTotal > 0 ? (memUsed / memTotal) * 100 : 0;
-
-  // Persistent Data Used total (sampled every 30 s off the poller's hot path,
-  // counted from install, no reset); its own CGI and poll.
-  const { data: dataUsed } = useDataUsed();
-  // A counter the sampler stopped refreshing is a photograph: show absence.
-  const dataUsedLive = dataUsed && !dataUsed.stale ? dataUsed : null;
 
   const [speedtestOpen, setSpeedtestOpen] = useState(false);
   // One watching instance: a run started elsewhere shows up here too. The
@@ -465,50 +444,9 @@ const DeviceMetricsComponent = ({
           </span>
         </MeterRow>
 
-        {/* ── Data Used (total since install, in Storage's old slot) ─────── */}
-        <PillRow
-          label={
-            <>
-              <span className="truncate">{t("metrics.data_used_label")}</span>
-              {/* Only while the figure comes from the netdev fallback, which
-                  misses traffic the modem forwards in hardware. */}
-              {dataUsedLive?.source === "netdev" && (
-                <HintIcon label={t("metrics.data_used_label")}>
-                  {t("metrics.data_used_partial_hint")}
-                </HintIcon>
-              )}
-            </>
-          }
-        >
-          {/* Direction ink on the glyph only; the figure stays neutral. One
-              value cell with a tighter inner gap, and three significant
-              figures, so "Data Used" keeps its label at phone width even at
-              hundreds of GB. */}
-          <span className="flex items-center gap-1.5">
-            <span className={cn(VALUE_CLASS, "flex items-center gap-0.5")}>
-              <MaterialSymbol
-                name="arrow_circle_down"
-                size={16}
-                filled
-                className="shrink-0 text-downlink-on-surface"
-              />
-              <TickingValue value={dataUsedLive?.rxBytes ?? null}>
-                {dataUsedLive ? formatTotal(dataUsedLive.rxBytes) : ABSENT}
-              </TickingValue>
-            </span>
-            <span className={cn(VALUE_CLASS, "flex items-center gap-0.5")}>
-              <MaterialSymbol
-                name="arrow_circle_up"
-                size={16}
-                filled
-                className="shrink-0 text-uplink-on-surface"
-              />
-              <TickingValue value={dataUsedLive?.txBytes ?? null}>
-                {dataUsedLive ? formatTotal(dataUsedLive.txBytes) : ABSENT}
-              </TickingValue>
-            </span>
-          </span>
-        </PillRow>
+        {/* ── Live traffic + Data Used (their own components) ────────────── */}
+        <LiveTrafficRow />
+        <DataUsedRow />
 
         {/* ── Cell Distance ─────────────────────────────────────────────────
             One row for both legs: the radio is identity, so each figure leads
