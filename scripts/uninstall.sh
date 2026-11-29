@@ -627,7 +627,8 @@ remove_runtime_state() {
              /tmp/qmanager_auth_attempts.json \
              /tmp/qmanager_auth_attempts.json.tmp \
              /tmp/qmanager_tailscale_install.json \
-             /tmp/qmanager_tailscale_install.json.tmp; do
+             /tmp/qmanager_tailscale_install.json.tmp \
+             /tmp/qmanager_rf_live.json; do
         [ -f "$f" ] && rm -f "$f" && tmp_count=$(( tmp_count + 1 ))
     done
 
