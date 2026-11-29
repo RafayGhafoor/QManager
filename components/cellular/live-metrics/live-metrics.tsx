@@ -91,8 +91,7 @@ export function LiveMetrics() {
   const frame = { windowStart, windowEnd };
   const chip = STATUS[status];
 
-  const hasRadio = latest !== null && (latest.lte !== null || latest.nr !== null) &&
-    (latest.lte !== undefined || latest.nr !== undefined);
+  const hasRadio = Boolean(latest?.lte || latest?.nr);
   const loading = latest === null && (status === "connecting" || status === "live");
   const failed = latest === null && !loading;
 
