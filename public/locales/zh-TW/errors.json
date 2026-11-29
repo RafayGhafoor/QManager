@@ -225,5 +225,6 @@
   "ota_bad_request": "更新要求不完整。請重試。",
   "invalid_monthly_gb": "請輸入大於 0 且不超過 100000 GB 的每月額度。",
   "invalid_reset_day": "請選擇 1 至 28 之間的重置日。",
-  "nothing_to_set": "沒有可儲存的額度變更。"
+  "nothing_to_set": "沒有可儲存的額度變更。",
+  "ota_insufficient_space": "數據機的可用空間不足，無法安裝更新。請釋出空間後重試。"
 }

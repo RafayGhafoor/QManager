@@ -84,6 +84,8 @@ export interface UpdateCardProps {
   info: UpdateInfo | null;
   failure: FailureDetail | null;
   packageStaged: boolean;
+  /** Not enough free flash: download and install would be refused, so they are disabled. */
+  installBlocked?: boolean;
   onDownload: () => void;
   onInstall: () => void;
   /** Opens the confirm for the manual reboot offered by a stalled install. */
@@ -101,6 +103,7 @@ export function UpdateCard({
   info,
   failure,
   packageStaged,
+  installBlocked = false,
   onDownload,
   onInstall,
   onReboot,
@@ -138,7 +141,7 @@ export function UpdateCard({
     switch (view) {
       case "available":
         return (
-          <Button size="action" onClick={onDownload}>
+          <Button size="action" onClick={onDownload} disabled={installBlocked}>
             <DownloadIcon className={PILL_GLYPH} aria-hidden="true" />
             {t(`${K}.actions.download`, { version })}
           </Button>
@@ -146,7 +149,7 @@ export function UpdateCard({
 
       case "staged":
         return (
-          <Button size="action" onClick={onInstall}>
+          <Button size="action" onClick={onInstall} disabled={installBlocked}>
             <DownloadIcon className={PILL_GLYPH} aria-hidden="true" />
             {t(`${K}.actions.install`, { version })}
           </Button>
@@ -170,6 +173,7 @@ export function UpdateCard({
               variant="outline"
               size="action"
               onClick={onDownload}
+              disabled={installBlocked}
             >
               <DownloadIcon className={PILL_GLYPH} aria-hidden="true" />
               {t(`${K}.actions.retry_download`)}
@@ -178,7 +182,7 @@ export function UpdateCard({
         }
         if (failure?.kind === "install") {
           return (
-            <Button size="action" onClick={onInstall}>
+            <Button size="action" onClick={onInstall} disabled={installBlocked}>
               <DownloadIcon className={PILL_GLYPH} aria-hidden="true" />
               {t(`${K}.actions.install`, { version })}
             </Button>

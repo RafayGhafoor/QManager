@@ -230,5 +230,6 @@
   "ota_bad_request": "The update request was incomplete. Try again.",
   "invalid_monthly_gb": "Enter a monthly quota above 0 and up to 100000 GB.",
   "invalid_reset_day": "Choose a reset day from 1 to 28.",
-  "nothing_to_set": "There is no quota change to save."
+  "nothing_to_set": "There is no quota change to save.",
+  "ota_insufficient_space": "There is not enough free space on the modem to install the update. Free some space and try again."
 }

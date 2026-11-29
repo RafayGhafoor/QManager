@@ -3,12 +3,15 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { authFetch } from "@/lib/auth-fetch";
 import type { StorageResponse } from "@/types/data-used";
+import type { StorageInstall, StorageInstallResponse } from "@/types/storage";
 
 // =============================================================================
 // useStorage: usage of the modem's writable volume (ledger B5.22)
 // =============================================================================
 // GET /cgi-bin/quecmanager/system/storage.sh, polled every 30 s (one df per
 // request; storage moves slowly). `data` is null until read or when df failed.
+// `install` is the update headroom (null until read or on a build without the
+// guard): `ok: false` means Software Update would refuse (ota_insufficient_space).
 // =============================================================================
 
 const ENDPOINT = "/cgi-bin/quecmanager/system/storage.sh";
@@ -19,8 +22,24 @@ export interface StorageUsage {
   usedKb: number;
 }
 
-export function useStorage(): { data: StorageUsage | null; isLoading: boolean } {
+export interface UseStorageReturn {
+  data: StorageUsage | null;
+  install: StorageInstall | null;
+  isLoading: boolean;
+}
+
+function toInstall(i: StorageInstallResponse | undefined): StorageInstall | null {
+  if (!i || typeof i.required_kb !== "number") return null;
+  return {
+    freeKb: typeof i.free_kb === "number" ? i.free_kb : null,
+    requiredKb: i.required_kb,
+    ok: i.ok !== false,
+  };
+}
+
+export function useStorage(): UseStorageReturn {
   const [data, setData] = useState<StorageUsage | null>(null);
+  const [install, setInstall] = useState<StorageInstall | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const mountedRef = useRef(true);
 
@@ -28,9 +47,11 @@ export function useStorage(): { data: StorageUsage | null; isLoading: boolean } 
     try {
       const resp = await authFetch(ENDPOINT);
       if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
-      const json: StorageResponse = await resp.json();
+      const json: StorageResponse & { install?: StorageInstallResponse } =
+        await resp.json();
       if (!mountedRef.current) return;
       const s = json.success ? json.storage : null;
+      setInstall(json.success ? toInstall(json.install) : null);
       setData(
         s && s.total_kb > 0 ? { totalKb: s.total_kb, usedKb: s.used_kb } : null,
       );
@@ -51,5 +72,5 @@ export function useStorage(): { data: StorageUsage | null; isLoading: boolean } 
     };
   }, [fetchData]);
 
-  return { data, isLoading };
+  return { data, install, isLoading };
 }

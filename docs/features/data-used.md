@@ -14,7 +14,7 @@ The dashboard's Device & Speed card shows how much data the modem has moved (dow
 | RAM mirror | `/var/run/qmanager/data_used.json` (rewritten every sample) |
 | CGI | `network/data_used.sh` (GET: totals, `daily`, `quota`; POST `set_quota`). `network/data_used_reset.sh` no longer exists. |
 | Frontend | `hooks/use-data-used.ts` (10 s; `data`, `daily`, `quota`, `setQuota` returning a `DataUsedMutationResult`, the caller toasts), `types/data-used.ts`, `components/dashboard/device-metrics.tsx` |
-| Unused by the UI | `hooks/use-storage.ts` and `system/storage.sh` remain in the tree but no component reads them since the Storage row left the card |
+| Storage CGI | `system/storage.sh` / `hooks/use-storage.ts`: the dashboard no longer shows Storage, but `storage.sh` now also returns `install:{free_kb,required_kb,ok}` (update headroom, `storage_lib.sh`) and Software Update reads it through `useStorage().install`; see [`services-health.md`](services-health.md#update-free-space-guard) |
 | Dev test | `tools/data-used-test/data-used-test.sh` (`sh data-used-test.sh /path/to/data_used.sh`; sampler, default-route auto-detect and daily buckets, fake sysfs / `/proc/net/route` / `qmi.env` in a scratch dir) and `tools/data-used-test/cgi-test.sh` (`sh cgi-test.sh /path/to/network/data_used.sh`; the real CGI against a stub `cgi_base.sh` and a file-backed `uci`, GET daily + quota and POST `set_quota` validation); `tools/net-traffic-test/net-traffic-test.sh` covers the route and rate helper. Written for the device BusyBox, run on a dev host under dash / bash `--posix` |
 
 ## Quick Reference
