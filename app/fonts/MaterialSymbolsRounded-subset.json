@@ -123,6 +123,9 @@
     "thermostat",
     "timeline",
     "translate",
+    "trending_down",
+    "trending_flat",
+    "trending_up",
     "trophy",
     "tune",
     "unfold_more",
@@ -135,6 +138,6 @@
     "wifi_tethering_off",
     "work"
   ],
-  "bytes": 48296,
-  "sha256": "8c4607b628f3d845f81e35435b27be981a20218ebb9763e118e9c43792e0b1ec"
+  "bytes": 48844,
+  "sha256": "10a687a4a8186bd581d8225ec6cd13bca2d03b059eb2ced9953463dd22b50499"
 }

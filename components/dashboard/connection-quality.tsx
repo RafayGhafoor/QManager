@@ -47,6 +47,8 @@ import { formatClock } from "@/lib/chart-time";
 import { staggerRowItem, staggerRows } from "@/lib/motion";
 import { cn } from "@/lib/utils";
 import { GRADES, gradeBarTone, gradeQuality } from "@/lib/quality-grade";
+import type { Trend } from "@/lib/trend";
+import { TrendArrow } from "./trend-arrow";
 
 import {
   ABSENT,
@@ -452,17 +454,21 @@ function LatencyRow({
   label,
   value,
   unit,
+  trend,
 }: {
   icon: MaterialSymbolName;
   label: string;
   value: number | null;
   unit: string;
+  /** Last 15 min against the 45 before; the arrow is absent without one. */
+  trend?: Trend | null;
 }) {
   return (
     <div className="flex h-5 items-center gap-2">
       <MaterialSymbol name={icon} size={16} className="shrink-0 text-on-surface-variant" />
-      <span className="min-w-0 grow truncate text-[13px] font-semibold text-on-surface-variant">
-        {label}
+      <span className="flex min-w-0 grow items-center gap-1 text-[13px] font-semibold text-on-surface-variant">
+        <span className="truncate">{label}</span>
+        {trend ? <TrendArrow trend={trend} unit={unit} /> : null}
       </span>
       <span className={QUALITY.LANE}>
         <MetricBar
@@ -539,14 +545,21 @@ interface ConnectionQualityProps {
   connectivity: ConnectivityStatus | null;
   isLoading: boolean;
   modemReachable: boolean;
+  /** Latency over the last 15 min against the 45 before; null until known. */
+  latencyTrend?: Trend | null;
 }
 
 const ConnectionQualityComponent = ({
   connectivity,
   isLoading,
   modemReachable,
+  latencyTrend = null,
 }: ConnectionQualityProps) => {
   const { t } = useTranslation("dashboard");
+  // Phone-first disclosure: a narrow page keeps the verdict, the two latency
+  // rows, the reachability strip and the footer; the rest is one tap away.
+  const [showMore, setShowMore] = React.useState(false);
+  const moreHidden = showMore ? "" : "@max-xl/main:hidden";
   const { data: history } = useLatencyHistory();
   const [fullViewOpen, setFullViewOpen] = React.useState(false);
   // The dialog mounts on first open and stays, so its range survives a close.
@@ -692,6 +705,7 @@ const ConnectionQualityComponent = ({
         label={t("connection_quality.internet")}
         value={latencyMs}
         unit={t("connection_quality.unit_ms")}
+        trend={latencyTrend}
       />
       {hasDnsField ? (
         <LatencyRow
@@ -702,7 +716,7 @@ const ConnectionQualityComponent = ({
         />
       ) : null}
       {probeTarget ? (
-        <div className="flex h-5 items-center gap-2">
+        <div className={cn("flex h-5 items-center gap-2", moreHidden)}>
           <MaterialSymbol name="radar" size={16} className="shrink-0 text-on-surface-variant" />
           <span className="min-w-0 grow truncate text-[13px] font-semibold text-on-surface-variant">
             {t("connection_quality.probing")}
@@ -713,7 +727,7 @@ const ConnectionQualityComponent = ({
         </div>
       ) : null}
       {hasOutageField ? (
-        <div className="flex h-5 items-center gap-2">
+        <div className={cn("flex h-5 items-center gap-2", moreHidden)}>
           <MaterialSymbol name="history" size={16} className="shrink-0 text-on-surface-variant" />
           <span className="min-w-0 grow truncate text-[13px] font-semibold text-on-surface-variant">
             {t("connection_quality.last_outage")}
@@ -843,8 +857,26 @@ const ConnectionQualityComponent = ({
     <motion.div className="flex flex-1 flex-col gap-3" variants={staggerRows}>
       <motion.div variants={staggerRowItem}>{latencyTile}</motion.div>
       <motion.div variants={staggerRowItem}>{reachStrip}</motion.div>
-      <motion.div variants={staggerRowItem}>{jitterStrip}</motion.div>
+      <motion.div variants={staggerRowItem} className={moreHidden}>
+        {jitterStrip}
+      </motion.div>
       <motion.div variants={staggerRowItem}>{axis}</motion.div>
+      <motion.div variants={staggerRowItem} className="@xl/main:hidden">
+        <Button
+          type="button"
+          variant="ghost"
+          className="text-on-surface-variant"
+          aria-expanded={showMore}
+          onClick={() => setShowMore((v) => !v)}
+        >
+          <MaterialSymbol
+            name="expand_more"
+            size={18}
+            className={cn(showMore && "rotate-180")}
+          />
+          {showMore ? t("disclosure.less") : t("disclosure.more")}
+        </Button>
+      </motion.div>
       <motion.div
         variants={staggerRowItem}
         className="mt-auto grid grid-cols-3 gap-2 border-t border-surface-container-high pt-3"

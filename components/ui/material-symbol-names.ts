@@ -192,6 +192,11 @@ export const MATERIAL_SYMBOL_NAMES = [
   "thermostat",
   "timeline",
   "translate",
+  // The trend arrows beside RSRP, SINR and latency on the dashboard: direction
+  // is the glyph, better/worse is the ink (components/dashboard/trend-arrow.tsx).
+  "trending_down",
+  "trending_flat",
+  "trending_up",
   "trophy",
   "tune",
   "unfold_more",

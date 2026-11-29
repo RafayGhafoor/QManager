@@ -5,6 +5,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { authFetch } from "@/lib/auth-fetch";
 import {
   isCellHistoryFailure,
+  type CellHistoryPanel,
   type CellHistoryRange,
   type CellHistoryRecorder,
   type CellHistoryResponse,
@@ -51,6 +52,16 @@ const ENDPOINT = "/cgi-bin/quecmanager/at_cmd/fetch_signal_history.sh";
  */
 const RANGE_POLL_MS = 60_000;
 
+export interface UseCellHistoryOptions {
+  /**
+   * Narrows `series` to these panels (`&panels=`). A consumer that reads two
+   * series asks for two; the carriers, cells and restarts still arrive.
+   */
+  panels?: readonly CellHistoryPanel[];
+  /** Whether reading is wanted at all (default true). */
+  enabled?: boolean;
+}
+
 export interface UseCellHistoryReturn {
   data: CellHistorySuccess | null;
   /** The range `data` was read for; it lags `range` until the new read lands. */
@@ -71,7 +82,14 @@ export interface UseCellHistoryReturn {
   refresh: () => void;
 }
 
-export function useCellHistory(range: CellHistoryRange): UseCellHistoryReturn {
+export function useCellHistory(
+  range: CellHistoryRange,
+  options: UseCellHistoryOptions = {},
+): UseCellHistoryReturn {
+  const { enabled = true } = options;
+  // A stable string, so a fresh array literal each render does not re-read.
+  const panelQuery = options.panels?.length ? `&panels=${options.panels.join(",")}` : "";
+  const panelQueryRef = useRef(panelQuery);
   const [data, setData] = useState<CellHistorySuccess | null>(null);
   const [dataRange, setDataRange] = useState<CellHistoryRange | null>(null);
   const [isLoading, setIsLoading] = useState(true);
@@ -84,7 +102,9 @@ export function useCellHistory(range: CellHistoryRange): UseCellHistoryReturn {
   const fetchRange = useCallback(async (next: CellHistoryRange) => {
     const seq = ++seqRef.current;
     try {
-      const res = await authFetch(`${ENDPOINT}?view=cells&range=${next}`);
+      const res = await authFetch(
+        `${ENDPOINT}?view=cells&range=${next}${panelQueryRef.current}`,
+      );
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       const json = (await res.json()) as CellHistoryResponse;
       // A superseded request must not touch the state of the one in flight.
@@ -111,13 +131,16 @@ export function useCellHistory(range: CellHistoryRange): UseCellHistoryReturn {
 
   useEffect(() => {
     rangeRef.current = range;
+    panelQueryRef.current = panelQuery;
+    if (!enabled) return;
     // A hidden tab leaves the read to the visibility handler, so selecting a
     // range in a background tab starts nothing.
     if (document.visibilityState !== "visible") return;
     void fetchRange(range);
-  }, [range, fetchRange]);
+  }, [range, panelQuery, enabled, fetchRange]);
 
   useEffect(() => {
+    if (!enabled) return;
     let id: number | null = null;
     const stop = () => {
       if (id !== null) window.clearInterval(id);
@@ -146,7 +169,7 @@ export function useCellHistory(range: CellHistoryRange): UseCellHistoryReturn {
       document.removeEventListener("visibilitychange", onVisibility);
       stop();
     };
-  }, [fetchRange]);
+  }, [enabled, fetchRange]);
 
   const refresh = useCallback(() => {
     void fetchRange(rangeRef.current);
