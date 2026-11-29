@@ -35,6 +35,7 @@
 #   /usr/lib/qmanager/parse_at.sh     — AT command response parsers
 #   /usr/lib/qmanager/ondemand_radio.sh — Last-known on-demand radio cache reader
 #   /usr/lib/qmanager/events.sh       — Network event detection
+#   /usr/lib/qmanager/net_traffic.sh  — default-route interface + live WAN rate (status.json `traffic`)
 #   /usr/lib/qmanager/data_used.sh    — Persistent Data Used counter (30 s sample)
 #   /usr/lib/qmanager/qmi_merge.sh    — QMI LTE signal gap-fill overlay (optional)
 #   /usr/lib/qmanager/history_store.sh — archive expiry / gzip / cap / free-space floor
@@ -494,6 +495,17 @@ else
     alert_engine_reboot_detect() { :; }
 fi
 
+# Default-route interface + live WAN rate (optional). Builtins only, one call a
+# cycle. Missing lib: status.json `traffic` stays all-null. data_used.sh below
+# shares nt_default_iface, so this loads first.
+if [ -f /usr/lib/qmanager/net_traffic.sh ]; then
+    . /usr/lib/qmanager/net_traffic.sh
+else
+    qlog_warn "net_traffic.sh not found, live traffic disabled"
+    tr_iface=""; tr_rx_bps=null; tr_tx_bps=null; tr_interval=null; tr_ts=null
+    nt_tick() { :; }
+fi
+
 # Persistent Data Used counter (optional — non-fatal if missing). Off the hot
 # path: a flag test per cycle, a sysfs sample every 15 cycles, a flash write
 # every 5 min. Needs safe_tmp.sh (above) for the durable write.
@@ -532,6 +544,14 @@ else
     L1_ENABLED=0
     l1_sample() { return 0; }
     l1_accum_reset() { :; }
+    l1_live_reset() { :; }
+    l1_live_get() {
+        l1_en=false; l1_age=null
+        l1_lte_mcs=null; l1_lte_ri=null; l1_lte_cqi=null; l1_lte_ul=null
+        l1_nr_mcs=null; l1_nr_ri=null; l1_nr_cqi=null; l1_nr_ul=null; l1_nr_tx=null
+        l1_prb_mean=null; l1_prb_max=null; l1_prb_nrb=null; l1_prb_src=""
+        l1_dl_bps=null; l1_ul_bps=null
+    }
     l1_row_get() {
         L1R_LMCS=null; L1R_LRI=null; L1R_LUL=null
         L1R_NMCS=null; L1R_NRI=null; L1R_NCQI=null; L1R_NUL=null
@@ -1801,6 +1821,11 @@ append_cell_history() {
         else
             _ch_nrb L "$_CH_BW_L"
         fi
+        # Remember it for the live view (status.json l1.prb.n_rb): this row owns
+        # the bandwidth table, and the value only changes with a carrier change.
+        _L1_LV_NRB=""
+        [ "$_CI" = "null" ] || _L1_LV_NRB="$_CI"
+        _L1_LV_NRBSRC="$_ch_nsrc"
         _ch_row="${_ch_row},${_CI},${L1R_DL},${L1R_UL}"
 
         _ch_int "$t1_temperature"; _ch_row="${_ch_row},${_CI}"
@@ -2883,6 +2908,105 @@ EOF
 }
 
 # =============================================================================
+# LIVE FACTS FOR status.json (dashboard v4): cell lock + per-cycle prepare
+# =============================================================================
+# cell_lock: whether the modem has a LTE / NR-SA cell lock configured, read-only
+# (AT+QNWLOCK="common/4g" and "common/5g"; never a write). A lock reply carries a
+# non-zero first field after the key (`+QNWLOCK: "common/4g",1,<earfcn>,<pci>`);
+# `,0` (or nothing) is no lock. No +QNWLOCK line = not answered = null, never
+# "unlocked". cl_age is uptime seconds since the last answered read.
+CL_EVERY=60              # seconds of uptime between reads
+cl_lte=null
+cl_nr=null
+cl_age=null
+_CL_READ_MONO=0
+_CL_NEXT_MONO=0
+_CL_V=null
+
+# _cl_parse <reply> <key common/4g|common/5g>: _CL_V = true | false | null.
+_cl_parse() {
+    local _cp_key
+    _CL_V=null
+    _first_line_with "$1" '+QNWLOCK:' || return 0
+    _V="$_FL"
+    _rm_chars "$_CR"
+    _rm_chars " "
+    _cp_key="\"$2\""
+    case "$_V" in
+        *"$_cp_key"*) _V="${_V#*"$_cp_key"}" ;;
+        *) return 0 ;;
+    esac
+    _V="${_V#,}"
+    _V="${_V%%,*}"
+    case "$_V" in
+        *[!0-9]*) return 0 ;;
+    esac
+    # Leading zeros off: "00" is zero, and ash would read "08" as bad octal.
+    _V="${_V#"${_V%%[!0]*}"}"
+    if [ -z "$_V" ]; then _CL_V=false; else _CL_V=true; fi
+}
+
+# cell_lock_sample: called inside the AT block (busy latch armed).
+cell_lock_sample() {
+    local _cs_rc
+    local _cs_got
+    [ "$ap_tier" = "deep" ] && return 0
+    case "${_MONO_TOP:-0}" in ''|0|*[!0-9]*) return 0 ;; esac
+    [ "$_MONO_TOP" -ge "$_CL_NEXT_MONO" ] || return 0
+    # The latch tripped earlier this cycle: ask again next cycle, not in a minute.
+    [ "$_AT_BUSY" = "1" ] && return 0
+    _CL_NEXT_MONO=$((_MONO_TOP + CL_EVERY))
+    _cs_got=0
+
+    _qc_read 'AT+QNWLOCK="common/4g"'
+    _cs_rc=$?
+    _tap_at 'AT+QNWLOCK="common/4g"' "$_cs_rc" "$_QRAW"
+    if [ "$_cs_rc" -eq 3 ]; then
+        _CL_NEXT_MONO=$((_MONO_TOP + 10))
+        return 0
+    fi
+    if [ "$_cs_rc" -eq 0 ]; then
+        _cl_parse "$_QRAW" "common/4g"
+        if [ "$_CL_V" != "null" ]; then cl_lte="$_CL_V"; _cs_got=1; fi
+    fi
+
+    _qc_read 'AT+QNWLOCK="common/5g"'
+    _cs_rc=$?
+    _tap_at 'AT+QNWLOCK="common/5g"' "$_cs_rc" "$_QRAW"
+    if [ "$_cs_rc" -eq 3 ]; then
+        _CL_NEXT_MONO=$((_MONO_TOP + 10))
+    elif [ "$_cs_rc" -eq 0 ]; then
+        _cl_parse "$_QRAW" "common/5g"
+        if [ "$_CL_V" != "null" ]; then cl_nr="$_CL_V"; _cs_got=1; fi
+    fi
+    [ "$_cs_got" = "1" ] && _CL_READ_MONO="$_MONO_TOP"
+    return 0
+}
+
+# live_publish_prepare: once per cycle, before write_cache. Fills the l1_* and
+# cl_age globals the composers print. Builtins only.
+live_publish_prepare() {
+    l1_live_get
+    # LTE CQI: the sampler's csi_ext reading when it has one, else the one the
+    # serving-cell query (AT+QENG) already carries.
+    if [ "$l1_en" = "true" ] && [ "$l1_lte_cqi" = "null" ] && [ -n "$qe_lte_cqi" ]; then
+        _ch_cqi "$qe_lte_cqi"
+        l1_lte_cqi="$_CI"
+    fi
+    cl_age=null
+    case "${_CL_READ_MONO:-0}" in
+        ''|0|*[!0-9]*) ;;
+        *)
+            if [ "${_MONO_TOP:-0}" -ge "$_CL_READ_MONO" ]; then
+                cl_age=$((_MONO_TOP - _CL_READ_MONO))
+            else
+                cl_age=0
+            fi
+            ;;
+    esac
+}
+
+# =============================================================================
 # JSON CACHE WRITER
 # =============================================================================
 # B5.29 Phase C. status.json is composed with shell builtins (printf, parameter
@@ -3196,6 +3320,46 @@ _wc_compose_pf() {
     _kO sim
     _kS status "${t2_sim_status:-unknown}"
     _kE
+    # Live WAN rate of the default-route interface (net_traffic.sh).
+    _kO traffic
+    _kSN iface "$tr_iface"
+    _kN rx_bps "$tr_rx_bps" null
+    _kN tx_bps "$tr_tx_bps" null
+    _kN interval_s "$tr_interval" null
+    _kN ts "$tr_ts" null
+    _kE
+    # Latest L1 sample (l1_stats.sh l1_live_get); all null while L1 is off.
+    _kO l1
+    _kB enabled "$l1_en" false
+    _kN age_s "$l1_age" null
+    _kO lte
+    _kN mcs "$l1_lte_mcs" null
+    _kN ri "$l1_lte_ri" null
+    _kN cqi "$l1_lte_cqi" null
+    _kN ul_mcs "$l1_lte_ul" null
+    _kE
+    _kO nr
+    _kN mcs "$l1_nr_mcs" null
+    _kN ri "$l1_nr_ri" null
+    _kN cqi "$l1_nr_cqi" null
+    _kN ul_mcs "$l1_nr_ul" null
+    _kN tx_power "$l1_nr_tx" null
+    _kE
+    _kO prb
+    _kN mean "$l1_prb_mean" null
+    _kN max "$l1_prb_max" null
+    _kN n_rb "$l1_prb_nrb" null
+    _kSN src "$l1_prb_src"
+    _kE
+    _kN modem_dl_bps "$l1_dl_bps" null
+    _kN modem_ul_bps "$l1_ul_bps" null
+    _kE
+    # Configured cell lock (read-only AT+QNWLOCK), true / false / null.
+    _kO cell_lock
+    _kB lte "$cl_lte" null
+    _kB nr "$cl_nr" null
+    _kN age_s "$cl_age" null
+    _kE
     printf '%s\n' "${_jc_acc}}" 2>/dev/null > "$1"
 }
 
@@ -3335,6 +3499,31 @@ write_cache_jq() {
         --argjson ss_detected "${sim_swap_detected:-false}" \
         --arg ss_profile_id "$sim_swap_profile_id" \
         --arg ss_profile_name "$sim_swap_profile_name"         --arg sim_status "${t2_sim_status:-unknown}" \
+        --arg tr_if "$tr_iface" \
+        --argjson tr_rx "${tr_rx_bps:-null}" \
+        --argjson tr_tx "${tr_tx_bps:-null}" \
+        --argjson tr_int "${tr_interval:-null}" \
+        --argjson tr_ts "${tr_ts:-null}" \
+        --argjson l1_en "${l1_en:-false}" \
+        --argjson l1_age "${l1_age:-null}" \
+        --argjson l1_lm "${l1_lte_mcs:-null}" \
+        --argjson l1_lr "${l1_lte_ri:-null}" \
+        --argjson l1_lc "${l1_lte_cqi:-null}" \
+        --argjson l1_lu "${l1_lte_ul:-null}" \
+        --argjson l1_nm "${l1_nr_mcs:-null}" \
+        --argjson l1_nr_ri "${l1_nr_ri:-null}" \
+        --argjson l1_nc "${l1_nr_cqi:-null}" \
+        --argjson l1_nu "${l1_nr_ul:-null}" \
+        --argjson l1_nt "${l1_nr_tx:-null}" \
+        --argjson l1_pm "${l1_prb_mean:-null}" \
+        --argjson l1_px "${l1_prb_max:-null}" \
+        --argjson l1_pn "${l1_prb_nrb:-null}" \
+        --arg l1_ps "$l1_prb_src" \
+        --argjson l1_dl "${l1_dl_bps:-null}" \
+        --argjson l1_ul "${l1_ul_bps:-null}" \
+        --argjson cl_lte "${cl_lte:-null}" \
+        --argjson cl_nr "${cl_nr:-null}" \
+        --argjson cl_age "${cl_age:-null}" \
         '{
             timestamp: $timestamp,
             mono: $mono,
@@ -3454,7 +3643,21 @@ write_cache_jq() {
             },
             sim: {
                 status: $sim_status
-            }
+            },
+            traffic: {
+                iface: (if $tr_if == "" then null else $tr_if end),
+                rx_bps: $tr_rx, tx_bps: $tr_tx,
+                interval_s: $tr_int, ts: $tr_ts
+            },
+            l1: {
+                enabled: $l1_en, age_s: $l1_age,
+                lte: {mcs: $l1_lm, ri: $l1_lr, cqi: $l1_lc, ul_mcs: $l1_lu},
+                nr: {mcs: $l1_nm, ri: $l1_nr_ri, cqi: $l1_nc, ul_mcs: $l1_nu, tx_power: $l1_nt},
+                prb: {mean: $l1_pm, max: $l1_px, n_rb: $l1_pn,
+                      src: (if $l1_ps == "" then null else $l1_ps end)},
+                modem_dl_bps: $l1_dl, modem_ul_bps: $l1_ul
+            },
+            cell_lock: {lte: $cl_lte, nr: $cl_nr, age_s: $cl_age}
         }' > "$1"
 }
 
@@ -3735,6 +3938,10 @@ poll_cycle() {
     # the detector's ev_link_state. Replaces the two per-channel check_*_alert
     # calls; suppression + the single wait + routing live inside it.
     alert_engine_check
+    # Live WAN rate of the default-route interface (status.json `traffic`). Two
+    # sysfs reads + /proc/uptime + /proc/net/route, all builtins: no fork. Before
+    # the scan / SIM-switch early return so the field never freezes during a scan.
+    nt_tick
 
     # --- SIM-switch quiesce (mtime-bounded) ---------------------------------
     # settings.sh raises SIM_SWITCH_FLAG for the duration of a slot switch. Skip
@@ -3774,6 +3981,7 @@ poll_cycle() {
         fi
         update_conn_uptime
         du_tick
+        live_publish_prepare
         write_cache
         # Count this cycle too, or every cycle-modulo cadence above (ping
         # history) fires on every cycle, or never, for the whole scan.
@@ -3984,6 +4192,10 @@ poll_cycle() {
             l1_sample "$_ch_deep_extra"
         fi
 
+        # Cell-lock fact (status.json `cell_lock`): two read-only queries about
+        # once a minute, never in the deep tier, inside the busy latch.
+        cell_lock_sample
+
         _AT_LATCH=0
         determine_service_status
         detect_events
@@ -4013,6 +4225,7 @@ poll_cycle() {
     # consumer keeps seeing AT samples.
     qmi_load
     qmi_overlay_apply
+    live_publish_prepare
     write_cache
     qmi_overlay_restore
 

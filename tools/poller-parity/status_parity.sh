@@ -256,6 +256,21 @@ sc_base() {
     _QMI_READ_MONO=0
     _QMI_STATE=""
     _QMI_SSR=0
+    # Dashboard v4 live facts (net_traffic.sh, l1_stats.sh l1_live_get, cell lock).
+    tr_iface="rmnet_mhi0.1"
+    tr_rx_bps=1234567
+    tr_tx_bps=89012
+    tr_interval="2.0"
+    tr_ts=1760000000
+    l1_en=true
+    l1_age=3
+    l1_lte_mcs=8; l1_lte_ri=1; l1_lte_cqi=5; l1_lte_ul=5
+    l1_nr_mcs=1; l1_nr_ri=1; l1_nr_cqi=15; l1_nr_ul=25; l1_nr_tx=13
+    l1_prb_mean="120.5"; l1_prb_max=133; l1_prb_nrb=133; l1_prb_src=nr
+    l1_dl_bps=299388; l1_ul_bps=96672
+    cl_lte=false
+    cl_nr=false
+    cl_age=12
 }
 
 # Fixture families (the corpus the parser gate uses): each starts from sc_base.
@@ -378,13 +393,62 @@ sc_empties() {
     lte_source=""; _QMI_READ_MONO=""; _QMI_STATE=""; _QMI_SSR=""
 }
 
+sc_livenull() {
+    # First cycle / L1 off / nothing read yet: every live fact unknown.
+    sc_base
+    tr_iface=""; tr_rx_bps=null; tr_tx_bps=null; tr_interval=null; tr_ts=null
+    l1_en=false; l1_age=null
+    l1_lte_mcs=null; l1_lte_ri=null; l1_lte_cqi=null; l1_lte_ul=null
+    l1_nr_mcs=null; l1_nr_ri=null; l1_nr_cqi=null; l1_nr_ul=null; l1_nr_tx=null
+    l1_prb_mean=null; l1_prb_max=null; l1_prb_nrb=null; l1_prb_src=""
+    l1_dl_bps=null; l1_ul_bps=null
+    cl_lte=null; cl_nr=null; cl_age=null
+}
+sc_livelocked() {
+    sc_base
+    cl_lte=true; cl_nr=true; cl_age=0
+    l1_prb_src=lte; l1_prb_nrb=100
+    l1_nr_tx=-3
+    tr_rx_bps=0; tr_tx_bps=0; tr_interval="15.3"
+}
+sc_liveunset() {
+    # The libs are missing or the globals empty: both composers use the defaults.
+    sc_base
+    tr_iface=""; tr_rx_bps=""; tr_tx_bps=""; tr_interval=""; tr_ts=""
+    l1_en=""; l1_age=""; l1_lte_mcs=""; l1_nr_tx=""; l1_prb_mean=""; l1_prb_src=""
+    l1_dl_bps=""; cl_lte=""; cl_nr=""; cl_age=""
+}
+
 run_named() {
     local _s
-    for _s in sc_base sc_lte sc_sa sc_noservice sc_cfun0 sc_simabsent sc_connunknown sc_deepstate sc_qmi sc_qmidown sc_qmiunavail sc_empties; do
+    for _s in sc_base sc_livenull sc_livelocked sc_liveunset sc_lte sc_sa sc_noservice sc_cfun0 sc_simabsent sc_connunknown sc_deepstate sc_qmi sc_qmidown sc_qmiunavail sc_empties; do
         "$_s"
         write_cache_jq "$PH_TMP/a.json" 2>/dev/null
         _wc_compose_pf "$PH_TMP/b.json"
         _pair "$_s" "$PH_TMP/a.json" "$PH_TMP/b.json"
+    done
+    # The live-fact objects exist in both composers with the sc_base values.
+    sc_base
+    write_cache_jq "$PH_TMP/a.json" 2>/dev/null
+    _wc_compose_pf "$PH_TMP/b.json"
+    for _s in a b; do
+        if jq -e '(.traffic == {"iface":"rmnet_mhi0.1","rx_bps":1234567,"tx_bps":89012,"interval_s":2.0,"ts":1760000000}) and (.l1 == {"enabled":true,"age_s":3,"lte":{"mcs":8,"ri":1,"cqi":5,"ul_mcs":5},"nr":{"mcs":1,"ri":1,"cqi":15,"ul_mcs":25,"tx_power":13},"prb":{"mean":120.5,"max":133,"n_rb":133,"src":"nr"},"modem_dl_bps":299388,"modem_ul_bps":96672}) and (.cell_lock == {"lte":false,"nr":false,"age_s":12})' "$PH_TMP/$_s.json" >/dev/null 2>&1; then
+            PH_PASS=$((PH_PASS + 1))
+        else
+            PH_FAIL=$((PH_FAIL + 1))
+            [ -z "$PH_FIRST" ] && PH_FIRST="live-fact objects missing or wrong in $_s.json"
+        fi
+    done
+    sc_livenull
+    write_cache_jq "$PH_TMP/a.json" 2>/dev/null
+    _wc_compose_pf "$PH_TMP/b.json"
+    for _s in a b; do
+        if jq -e '(.traffic == {"iface":null,"rx_bps":null,"tx_bps":null,"interval_s":null,"ts":null}) and (.l1.enabled == false) and (.l1.prb.src == null) and (.l1.nr.tx_power == null) and (.cell_lock == {"lte":null,"nr":null,"age_s":null})' "$PH_TMP/$_s.json" >/dev/null 2>&1; then
+            PH_PASS=$((PH_PASS + 1))
+        else
+            PH_FAIL=$((PH_FAIL + 1))
+            [ -z "$PH_FIRST" ] && PH_FIRST="all-null live facts wrong in $_s.json"
+        fi
     done
     # The QMI Phase 2 keys exist in both composers with the scenario values.
     sc_qmi
@@ -464,9 +528,9 @@ _pick_num() {
     esac
 }
 
-PH_STR_VARS="t2_carrier t2_bandwidth_details t2_apn t2_wan_ipv4 t2_wan_ipv6 t2_primary_dns t2_secondary_dns t2_primary_dns_v4 t2_primary_dns_v6 t2_secondary_dns_v4 t2_secondary_dns_v6 lte_band nr_band boot_firmware boot_build_date boot_manufacturer boot_model boot_imei boot_imsi boot_iccid boot_phone_number boot_lte_category t2_mimo boot_supported_lte_bands boot_supported_nsa_nr5g_bands boot_supported_sa_nr5g_bands boot_supported_nrdc_nr5g_bands hw_lte_bands hw_nsa_nr5g_bands hw_sa_nr5g_bands boot_qmanager_version boot_ippt_mode boot_ippt_mac boot_ippt_nat boot_ippt_usbnet boot_ippt_dhcpv4dns conn_ping_target conn_profile conn_last_family dns_resolver sim_swap_profile_id sim_swap_profile_name service_status lte_state nr_state conn_status wc_state lte_source _QMI_STATE"
+PH_STR_VARS="tr_iface l1_prb_src t2_carrier t2_bandwidth_details t2_apn t2_wan_ipv4 t2_wan_ipv6 t2_primary_dns t2_secondary_dns t2_primary_dns_v4 t2_primary_dns_v6 t2_secondary_dns_v4 t2_secondary_dns_v6 lte_band nr_band boot_firmware boot_build_date boot_manufacturer boot_model boot_imei boot_imsi boot_iccid boot_phone_number boot_lte_category t2_mimo boot_supported_lte_bands boot_supported_nsa_nr5g_bands boot_supported_sa_nr5g_bands boot_supported_nrdc_nr5g_bands hw_lte_bands hw_nsa_nr5g_bands hw_sa_nr5g_bands boot_qmanager_version boot_ippt_mode boot_ippt_mac boot_ippt_nat boot_ippt_usbnet boot_ippt_dhcpv4dns conn_ping_target conn_profile conn_last_family dns_resolver sim_swap_profile_id sim_swap_profile_name service_status lte_state nr_state conn_status wc_state lte_source _QMI_STATE"
 # Numeric fields that have a default in BOTH composers (empty is allowed).
-PH_NUM_VARS="t1_cfun t2_sim_slot t2_total_bandwidth_mhz lte_earfcn lte_bandwidth lte_pci lte_cell_id lte_enodeb_id lte_sector_id lte_tac lte_rsrp lte_rsrq lte_sinr lte_rssi lte_ta nr_arfcn nr_pci nr_cell_id nr_enodeb_id nr_sector_id nr_tac nr_rsrp nr_rsrq nr_sinr nr_scs nr_ta t1_temperature cpu_usage memory_used_mb memory_total_mb uptime_seconds conn_uptime_seconds conn_latency conn_avg_latency conn_min_latency conn_max_latency conn_jitter conn_packet_loss conn_history_interval QUALITY_LAT_THRESHOLD QUALITY_LOSS_THRESHOLD dns_lookup_ms wc_current_tier wc_failure_count wc_last_recovery_time wc_last_recovery_tier wc_total_recoveries wc_cooldown_remaining wc_reboots_this_hour _WC_HB_AGE _WC_HB_STALE sim_fo_original_slot sim_fo_current_slot sim_fo_switched_at _QMI_READ_MONO _QMI_SSR"
+PH_NUM_VARS="t1_cfun t2_sim_slot t2_total_bandwidth_mhz lte_earfcn lte_bandwidth lte_pci lte_cell_id lte_enodeb_id lte_sector_id lte_tac lte_rsrp lte_rsrq lte_sinr lte_rssi lte_ta nr_arfcn nr_pci nr_cell_id nr_enodeb_id nr_sector_id nr_tac nr_rsrp nr_rsrq nr_sinr nr_scs nr_ta t1_temperature cpu_usage memory_used_mb memory_total_mb uptime_seconds conn_uptime_seconds conn_latency conn_avg_latency conn_min_latency conn_max_latency conn_jitter conn_packet_loss conn_history_interval QUALITY_LAT_THRESHOLD QUALITY_LOSS_THRESHOLD dns_lookup_ms wc_current_tier wc_failure_count wc_last_recovery_time wc_last_recovery_tier wc_total_recoveries wc_cooldown_remaining wc_reboots_this_hour _WC_HB_AGE _WC_HB_STALE sim_fo_original_slot sim_fo_current_slot sim_fo_switched_at _QMI_READ_MONO _QMI_SSR tr_rx_bps tr_tx_bps tr_interval tr_ts l1_age l1_lte_mcs l1_nr_tx l1_prb_mean l1_prb_nrb l1_dl_bps cl_age"
 
 run_random() {
     local _i=0
@@ -628,7 +692,7 @@ line' ;;
             cmp -s "$PH_TMP/exp" "$PH_TMP/got" || { PH_FAIL=$((PH_FAIL + 1)); [ -z "$PH_FIRST" ] && PH_FIRST="hostile#$_n: errors[0] did not round-trip"; continue; }
         fi
         # No injected key: the document keeps exactly the top-level keys it had.
-        if [ "$(jq -c 'keys' "$PH_TMP/b.json")" != '["connectivity","device","errors","last_successful_poll","lte","modem_reachable","mono","network","nr","signal_per_antenna","sim","sim_failover","sim_swap","system_state","timestamp","watchcat"]' ]; then
+        if [ "$(jq -c 'keys' "$PH_TMP/b.json")" != '["cell_lock","connectivity","device","errors","l1","last_successful_poll","lte","modem_reachable","mono","network","nr","signal_per_antenna","sim","sim_failover","sim_swap","system_state","timestamp","traffic","watchcat"]' ]; then
             PH_FAIL=$((PH_FAIL + 1))
             [ -z "$PH_FIRST" ] && PH_FIRST="hostile#$_n: top-level keys changed"
             continue
