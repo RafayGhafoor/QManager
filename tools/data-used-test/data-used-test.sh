@@ -321,5 +321,145 @@ echo '{"schema":1,"rx_bytes":5,"tx_bytes":5,"since":1,"iface":"a b;c","prev_rx":
 run 0
 check "corrupt iface: restarted from zero" 0 "$(val rx_bytes state)"
 
+# =============================================================================
+# Daily buckets (router-local date), clock gate, rollover, 400-day cap
+# =============================================================================
+DU_IFACE=rmnet_ipa0
+setc() { echo "$1" > "$T/sys/rmnet_ipa0/statistics/rx_bytes"; echo "$2" > "$T/sys/rmnet_ipa0/statistics/tx_bytes"; }
+dj() { jq -r ".$1" "$T/state/data_used.json"; }
+daily() { cat "$T/state/data_used_daily.txt" 2>/dev/null; }
+rm -f "$T/state/data_used.json" "$T/state/data_used_daily.txt" "$T/run/qmi.env"
+echo "b-20" > "$T/boot_id"
+DU_TZ_OFFSET=0
+# 29. an unsynced clock buckets nothing, but the total still counts
+clock_trusted() { return 1; }
+_NOW=1795953600
+setc 1000 100
+run 0
+setc 1500 150
+run 0
+check "gate: total still counts" 500 "$(dj rx_bytes)"
+check "gate: no day opened" "" "$(dj day)"
+unset -f clock_trusted
+# 30. trusted: bytes go to today's bucket (UTC+0 -> 2026-11-29)
+setc 2000 200
+run 0
+check "bucket: day" 2026-11-29 "$(dj day)"
+check "bucket: first sample after the gate adds its delta" 500 "$(dj day_rx)"
+setc 2300 260
+_NOW=1795953660
+run 0
+check "bucket: accumulates rx" 800 "$(dj day_rx)"
+check "bucket: accumulates tx" 110 "$(dj day_tx)"
+check "bucket: total unchanged semantics" 1300 "$(dj rx_bytes)"
+check "bucket: mirror carries the day" 2026-11-29 "$(jq -r .day "$T/run/data_used.json")"
+check "bucket: nothing closed yet" "" "$(daily)"
+# 31. the bucket survives a poller restart (state file)
+setc 2400 270
+run 0
+check "bucket: restart continues" 900 "$(dj day_rx)"
+# 32. local date: UTC+5 moves 20:00 UTC to 01:00 of the next day
+rm -f "$T/state/data_used.json" "$T/state/data_used_daily.txt"
+DU_TZ_OFFSET=18000
+_NOW=1795982400
+setc 100 10
+run 0
+check "tz: local date is the next day" 2026-11-30 "$(dj day)"
+DU_TZ_OFFSET=-28800
+rm -f "$T/state/data_used.json"
+setc 100 10
+run 0
+check "tz: negative offset is the same day" 2026-11-29 "$(dj day)"
+DU_TZ_OFFSET=0
+# 33. rollover: the closed day is appended, the new day starts with the new bytes
+rm -f "$T/state/data_used.json" "$T/state/data_used_daily.txt"
+setc 1000 100
+_NOW=1795953600
+run 0
+setc 1400 130
+_NOW=1795996740
+run 0
+check "rollover: still on the first day" 2026-11-29 "$(dj day)"
+setc 1900 140
+_NOW=1795996860
+run 0
+check "rollover: new day" 2026-11-30 "$(dj day)"
+check "rollover: new day carries only its own bytes rx" 500 "$(dj day_rx)"
+check "rollover: new day tx" 10 "$(dj day_tx)"
+check "rollover: closed line" "2026-11-29 400 30" "$(daily)"
+check "rollover: one line" 1 "$(daily | wc -l | tr -d ' ')"
+# 34. a date that goes backwards (clock stepped back) never closes the open day
+setc 2000 150
+_NOW=1795953600
+run 0
+check "backwards clock: day kept" 2026-11-30 "$(dj day)"
+check "backwards clock: still one closed line" 1 "$(daily | wc -l | tr -d ' ')"
+check "backwards clock: bytes still counted" 600 "$(dj day_rx)"
+# 35. two days later (poller was off): the open day closes, gap days absent
+setc 2100 160
+_NOW=1796126400
+run 0
+check "gap: new day" 2026-12-01 "$(dj day)"
+check "gap: closed lines" "2026-11-29 400 30
+2026-11-30 600 20" "$(daily)"
+# 36. closing the same date twice keeps the larger figures (crash replay)
+echo '{"schema":1,"rx_bytes":9,"tx_bytes":9,"since":1,"updated":1,"iface":"rmnet_ipa0","source":"netdev","iface_present":true,"iface_resets":0,"boot_id":"b-20","prev_rx":2100,"prev_tx":160,"day":"2026-11-30","day_rx":10,"day_tx":5}' > "$T/state/data_used.json"
+setc 2100 160
+_NOW=1796126400
+run 0
+check "replay: larger rx kept" "2026-11-30 600 20" "$(daily | grep '^2026-11-30')"
+check "replay: other lines intact" 1 "$(daily | grep -c '^2026-11-29')"
+# 37. 400-day cap: 400 stored lines + 1 close = 400, the oldest falls off
+rm -f "$T/state/data_used.json"
+i=0; : > "$T/state/data_used_daily.txt"
+while [ "$i" -lt 400 ]; do
+    d=$((i + 1))
+    printf '2025-%02d-%02d %s 1\n' $(( d / 28 % 12 + 1 )) $(( d % 28 + 1 )) "$d" >> "$T/state/data_used_daily.txt"
+    i=$((i + 1))
+done
+# those dates are not unique/ordered; the cap is a line count, which is the point
+setc 5000 50
+_NOW=1795953600
+run 0
+setc 5100 60
+_NOW=1795953660
+run 0
+setc 5200 70
+_NOW=1796126400
+run 0
+check "cap: still 400 lines" 400 "$(daily | wc -l | tr -d ' ')"
+check "cap: oldest dropped" 0 "$(daily | grep -c ' 1 1$')"
+check "cap: newest is the closed day" "2026-11-29 100 10" "$(daily | tail -n 1)"
+# 38. 1970 clock: no bucket even with a trusted-looking poller
+rm -f "$T/state/data_used.json" "$T/state/data_used_daily.txt"
+_NOW=5
+setc 10 1
+run 0
+setc 20 2
+run 0
+check "1970: no day" "" "$(dj day)"
+# 39. corrupt day fields drop the bucket only, never the totals
+echo '{"schema":1,"rx_bytes":777,"tx_bytes":7,"since":1,"updated":1,"iface":"rmnet_ipa0","source":"netdev","iface_present":true,"iface_resets":0,"boot_id":"b-20","prev_rx":20,"prev_tx":2,"day":"garbage","day_rx":"x","day_tx":3}' > "$T/state/data_used.json"
+_NOW=1795953600
+setc 20 2
+run 0
+check "corrupt day: totals kept" 777 "$(dj rx_bytes)"
+check "corrupt day: bucket restarted" 2026-11-29 "$(dj day)"
+check "corrupt day: bucket empty" 0 "$(dj day_rx)"
+# 40. the daily file is not written per sample: only the rollover touches it
+rm -f "$T/state/data_used.json" "$T/state/data_used_daily.txt"
+setc 100 1
+_NOW=1795953600
+run 0
+n=0; k=0
+while [ "$k" -lt 5 ]; do
+    setc $((200 + k)) 1
+    _NOW=$((1795953600 + 30 * (k + 1)))
+    run 0
+    [ -f "$T/state/data_used_daily.txt" ] && n=1
+    k=$((k + 1))
+done
+check "daily file untouched inside one day" 0 "$n"
+
 echo "fails=$fails"
 [ "$fails" -eq 0 ]
