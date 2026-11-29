@@ -2830,7 +2830,8 @@
       "unavailable": "Le letture in tempo reale non sono disponibili su questo dispositivo.",
       "paused_empty": "In pausa. Premi Riprendi per iniziare a leggere.",
       "hidden_empty": "Le letture si fermano quando questa scheda è in secondo piano.",
-      "no_radio": "Il modem non ha un servizio da leggere in questo momento."
+      "no_radio": "Il modem non ha un servizio da leggere in questo momento.",
+      "session_cap": "Le letture in tempo reale si mettono in pausa dopo 10 minuti per non affaticare il modem. Riprendi per continuare."
     },
     "rat": {
       "lte": "LTE",

@@ -2830,7 +2830,8 @@
       "unavailable": "Pembacaan langsung tidak tersedia di perangkat ini.",
       "paused_empty": "Dijeda. Tekan Lanjutkan untuk mulai membaca.",
       "hidden_empty": "Pembacaan berhenti saat tab ini berada di latar belakang.",
-      "no_radio": "Modem tidak memiliki layanan untuk dibaca saat ini."
+      "no_radio": "Modem tidak memiliki layanan untuk dibaca saat ini.",
+      "session_cap": "Pembacaan langsung dijeda setelah 10 menit agar modem tidak terbebani. Lanjutkan untuk terus membaca."
     },
     "rat": {
       "lte": "LTE",

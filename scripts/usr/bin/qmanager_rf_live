@@ -42,6 +42,8 @@ umask 022
 
 RF_LEASE_TTL=10
 RF_SLOW_EVERY=3
+# Timing advance: one read per this many ticks (see the slow group).
+RF_TA_EVERY=15
 RF_BATCH="${RF_BATCH:-5}"
 RF_WAIT_MS=1500
 
@@ -85,6 +87,8 @@ else
         qlog_debug() { :; }
     fi
     RUN_DIR=$(qm_run_dir) || exit 1
+    # Shared default-route rule; without it rf_default_iface keeps its own scan.
+    [ -f /usr/lib/qmanager/net_traffic.sh ] && . /usr/lib/qmanager/net_traffic.sh
 fi
 qlog_init "rf_live"
 
@@ -95,6 +99,7 @@ TMP_OUT="$RUN_DIR/rf_live.json.new"
 
 NL='
 '
+CR=$(printf '\r')
 
 # --- Singleton: flock held for our whole life, dropped by the kernel on exit ---
 true >> "$LOCK_FILE" 2>/dev/null || exit 1
@@ -158,6 +163,12 @@ RX_BPS=null
 TX_BPS=null
 
 rf_default_iface() {
+    # Same rule as the poller and Data Used (mask 0, UP, first match).
+    if command -v nt_default_iface >/dev/null 2>&1; then
+        nt_default_iface
+        RF_IF="$_NT_IF"
+        return 0
+    fi
     _best=""
     _bm=999999999
     [ -r "$PROC_ROUTE" ] || { RF_IF=""; return 0; }
@@ -296,7 +307,7 @@ rf_ident() {
     set +f
     IFS="$_oifs"
     for _l in "$@"; do
-        _l="${_l%"$(printf '\r')"}"
+        _l="${_l%"$CR"}"
         case "$_l" in
             '+QENG: "LTE",'*)
                 _o="$IFS"; IFS=,; set -f; set -- $_l; set +f; IFS="$_o"
@@ -321,6 +332,8 @@ function N(v) {
     if (v == "" || v == "-32768" || v !~ /^-?[0-9]+$/) return "null"
     return sprintf("%d", v + 0)
 }
+# Bit rates can pass 2^31; awk %d saturates there, so digits pass through as-is.
+function BIG(v) { if (v ~ /^[0-9]+$/) { sub(/^0+/, "", v); return (v == "" ? "0" : v) } return "null" }
 function dec1(v) {
     if (v == "" || v == "-32768" || v !~ /^-?[0-9]+$/) return "null"
     return sprintf("%.1f", (v + 0) / 100)
@@ -396,7 +409,7 @@ BEGIN {
         else if (key == "rrc_state") { rrc_rat = clean(r[2]); rrc_st = N(r[3]) }
         else if (key == "lte_csi_ext") { if (r[1] == "1") { l_mcs_e = N(r[2]); l_ri_e = N(r[3]); l_cqi_e = N(r[4]); l_prb = N(r[7]) } }
         else if (key == "nr5g_csi_ext") { if (r[1] == "1") { n_mcs_e = N(r[2]); n_ri_e = N(r[3]); n_cqi_e = N(r[4]); n_prb = N(r[7]) } }
-        else if (key == "up/down") { m_ul = N(r[1]); m_dl = N(r[2]) }
+        else if (key == "up/down") { m_ul = BIG(r[1]); m_dl = BIG(r[2]) }
         else if (key == "lte_time_advance") { if (r[1] == "1") l_ta = N(r[2]) }
         else if (key == "nr5g_time_advance") { if (r[1] == "1") n_ta = N(r[2]) }
         else if (key == "nr5g_pathloss") { if (r[1] == "1") n_pl = N(r[2]) }
@@ -528,6 +541,7 @@ ID=""
 PREV_ID=""
 SLOW_RAW=""
 SLOW_MONO=""
+TA_RAW=""
 qlog_info "rf_live: sampler started (pid $$)"
 
 while :; do
@@ -556,10 +570,12 @@ while :; do
         if [ -z "$RAT" ]; then
             GO=0
             SLOW_RAW=""
+            TA_RAW=""
         elif [ -n "$PREV_ID" ] && [ "$ID" != "$PREV_ID" ]; then
             # Handover / RAT change: serving data only this tick, slow half restarts.
             GO=0
             SLOW_RAW=""
+            TA_RAW=""
         fi
         PREV_ID="$ID"
 
@@ -574,12 +590,26 @@ while :; do
             if [ "$BACKOFF" = 0 ] && { [ -z "$SLOW_RAW" ] || [ $((TICK % RF_SLOW_EVERY)) -eq 1 ]; }; then
                 _ACC_FAST="$_ACC"
                 _ACC=""
+                # Timing advance is the read the SSR history (adaptive-polling.md
+                # Invariant 6) moved out of the poller: here it is read once per
+                # RF_TA_EVERY ticks, not on every slow tick.
                 case "$RAT" in
-                    LTE) set -- lte_time_advance ;;
-                    NSA) set -- ssb_beam_id lte_time_advance nr5g_time_advance nr5g_pathloss ;;
-                    SA) set -- ssb_beam_id nr5g_time_advance nr5g_pathloss ;;
+                    LTE) set -- ;;
+                    NSA) set -- ssb_beam_id nr5g_pathloss ;;
+                    SA) set -- ssb_beam_id nr5g_pathloss ;;
                 esac
-                rf_group "$@" || { rf_err_code; BACKOFF=1; }
+                [ "$#" -gt 0 ] && { rf_group "$@" || { rf_err_code; BACKOFF=1; }; }
+                if [ "$BACKOFF" = 0 ] && { [ -z "$TA_RAW" ] || [ $((TICK % RF_TA_EVERY)) -eq 1 ]; }; then
+                    _ACC_SLOW="$_ACC"
+                    _ACC=""
+                    case "$RAT" in
+                        LTE) set -- lte_time_advance ;;
+                        NSA) set -- lte_time_advance nr5g_time_advance ;;
+                        SA) set -- nr5g_time_advance ;;
+                    esac
+                    if rf_group "$@"; then TA_RAW="$_ACC"; else rf_err_code; fi
+                    _ACC="$_ACC_SLOW"
+                fi
                 if [ "$BACKOFF" = 0 ]; then
                     # Plain AT+QCAINFO: the poller's enable/disable wrapper is a SET
                     # command and is deliberately not used here.
@@ -596,7 +626,7 @@ while :; do
             rf_error_snapshot "$_ERR"
         else
             rf_traffic
-            printf '@@S\n%s\n@@F\n%s\n@@L\n%s\n' "$SERV" "$_ACC" "$SLOW_RAW" \
+            printf '@@S\n%s\n@@F\n%s\n@@L\n%s\n%s\n' "$SERV" "$_ACC" "$SLOW_RAW" "$TA_RAW" \
                 | awk -v ts="$TS" -v mono="$MONO" -v seq="$SEQ" -v slow_mono="$SLOW_MONO" \
                       -v iface="$RF_IF" -v rx="$RX_BPS" -v tx="$TX_BPS" "$AWK_PROG" > "$TMP_OUT" 2>/dev/null
             rf_publish

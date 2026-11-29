@@ -79,7 +79,7 @@ function PageSkeleton() {
 export function LiveMetrics() {
   const { t } = useTranslation("cellular");
   const [windowSec, setWindowSec] = useState<WindowSeconds>(300);
-  const { status, latest, points, paused, pause, resume, clear } = useRfLive();
+  const { status, latest, points, paused, autoPaused, pause, resume, clear } = useRfLive();
 
   const end = points.length > 0 ? points[points.length - 1].t : null;
   const view = useMemo(
@@ -163,6 +163,12 @@ export function LiveMetrics() {
                   ? "live_metrics.banner.hidden_empty"
                   : "live_metrics.banner.stale",
           )}
+        </TonalBanner>
+      ) : null}
+
+      {autoPaused ? (
+        <TonalBanner tone="info" icon="info" title={t("live_metrics.status.paused")}>
+          {t("live_metrics.banner.session_cap")}
         </TonalBanner>
       ) : null}
 

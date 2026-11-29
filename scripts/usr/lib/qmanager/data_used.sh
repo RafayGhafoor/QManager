@@ -301,16 +301,33 @@ _du_store() {
 # DU_DAILY_MAX fall off. Empty days are not stored.
 _du_close_day() {
     local _cd_src
+    local _cd_tmp
+    local _cd_old
+    local _cd_new
     [ -n "$_du_day" ] || return 0
     [ "$_du_day_rx" -gt 0 ] || [ "$_du_day_tx" -gt 0 ] || return 0
     [ -d "$DU_STATE_DIR" ] || mkdir -p "$DU_STATE_DIR" 2>/dev/null
     _cd_src="$DU_DAILY_FILE"
     [ -f "$_cd_src" ] || _cd_src=/dev/null
+    # Build in RAM first and refuse to replace the file with fewer days than it
+    # held: an awk that could not read the source still prints the new day in its
+    # END block, and storing that would wipe the history.
+    _cd_tmp="${DU_RUN_DIR:-/var/run/qmanager}/du_daily.$$"
     awk -v d="$_du_day" -v r="$_du_day_rx" -v t="$_du_day_tx" '
         $1 == d { if ($2 + 0 > r + 0) r = $2; if ($3 + 0 > t + 0) t = $3; next }
         NF == 3 { print }
-        END { printf "%s %s %s\n", d, r, t }' "$_cd_src" 2>/dev/null \
-        | tail -n "$DU_DAILY_MAX" | _du_store "$DU_DAILY_FILE"
+        END { printf "%s %s %s\n", d, r, t }' "$_cd_src" > "$_cd_tmp" 2>/dev/null || { rm -f "$_cd_tmp"; return 1; }
+    _cd_old=0
+    [ "$_cd_src" = /dev/null ] || _cd_old=$(awk 'NF == 3 { n++ } END { print n + 0 }' "$_cd_src" 2>/dev/null)
+    _cd_new=$(awk 'END { print NR + 0 }' "$_cd_tmp" 2>/dev/null)
+    case "$_cd_old" in ''|*[!0-9]*) rm -f "$_cd_tmp"; return 1 ;; esac
+    case "$_cd_new" in ''|*[!0-9]*) rm -f "$_cd_tmp"; return 1 ;; esac
+    if [ "$_cd_new" -lt "$_cd_old" ]; then
+        rm -f "$_cd_tmp"
+        return 1
+    fi
+    tail -n "$DU_DAILY_MAX" "$_cd_tmp" | _du_store "$DU_DAILY_FILE"
+    rm -f "$_cd_tmp"
 }
 
 # _du_bucket <rx delta> <tx delta>: fold one sample's bytes into the local-date

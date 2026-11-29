@@ -2937,7 +2937,12 @@ _cl_parse() {
         *) return 0 ;;
     esac
     _V="${_V#,}"
-    _V="${_V%%,*}"
+    # A lock reply carries its parameters after the first field
+    # ("common/4g",1,<earfcn>,<pci> / "common/5g",<pci>,<arfcn>,<scs>,<band>);
+    # PCI 0 is a valid NR PCI, so the field count decides, not the value.
+    case "$_V" in
+        *,*) _V="${_V%%,*}"; case "$_V" in ''|*[!0-9]*) return 0 ;; esac; _CL_V=true; return 0 ;;
+    esac
     case "$_V" in
         *[!0-9]*) return 0 ;;
     esac

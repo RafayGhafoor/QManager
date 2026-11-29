@@ -33,6 +33,12 @@ const RENEW_MS = 4000;
 const STALE_AFTER_MS = 5000;
 /** The first snapshot normally lands within a second; this long means never. */
 const UNAVAILABLE_AFTER_MS = 15000;
+/**
+ * A live session pauses itself after this long. Recurring L1 reads are the
+ * pattern docs/features/adaptive-polling.md (Invariant 6) ties to baseband
+ * restarts, so continuous reading needs a person to ask for more.
+ */
+export const RF_LIVE_SESSION_MS = 10 * 60 * 1000;
 
 export interface UseRfLiveReturn {
   status: RfLiveStatus;
@@ -40,6 +46,8 @@ export interface UseRfLiveReturn {
   latest: RfLiveSnapshot | null;
   points: RfPoint[];
   paused: boolean;
+  /** True when the session cap (not the user) paused the readings. */
+  autoPaused: boolean;
   pause: () => void;
   resume: () => void;
   clear: () => void;
@@ -50,6 +58,7 @@ export function useRfLive(): UseRfLiveReturn {
   const [latest, setLatest] = useState<RfLiveSnapshot | null>(null);
   const [points, setPoints] = useState<RfPoint[]>([]);
   const [paused, setPaused] = useState(false);
+  const [autoPaused, setAutoPaused] = useState(false);
   const statusRef = useRef<RfLiveStatus>("connecting");
 
   const setStatus = useCallback((next: RfLiveStatus) => {
@@ -57,6 +66,15 @@ export function useRfLive(): UseRfLiveReturn {
     statusRef.current = next;
     setStatusState(next);
   }, []);
+
+  useEffect(() => {
+    if (paused) return;
+    const cap = setTimeout(() => {
+      setAutoPaused(true);
+      setPaused(true);
+    }, RF_LIVE_SESSION_MS);
+    return () => clearTimeout(cap);
+  }, [paused]);
 
   useEffect(() => {
     if (paused) return;
@@ -170,12 +188,27 @@ export function useRfLive(): UseRfLiveReturn {
     };
   }, [paused, setStatus]);
 
-  const pause = useCallback(() => setPaused(true), []);
-  const resume = useCallback(() => setPaused(false), []);
+  const pause = useCallback(() => {
+    setAutoPaused(false);
+    setPaused(true);
+  }, []);
+  const resume = useCallback(() => {
+    setAutoPaused(false);
+    setPaused(false);
+  }, []);
   const clear = useCallback(() => {
     setPoints([]);
   }, []);
 
   // Paused is the viewer's own state, not something the loops report.
-  return { status: paused ? "paused" : status, latest, points, paused, pause, resume, clear };
+  return {
+    status: paused ? "paused" : status,
+    latest,
+    points,
+    paused,
+    autoPaused,
+    pause,
+    resume,
+    clear,
+  };
 }

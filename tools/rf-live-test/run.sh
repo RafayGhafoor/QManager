@@ -69,7 +69,7 @@ no_mimo=$(grep -c 'mimo_layers' "$T/nsa/calls.log")
 eq "nsa: never reads mimo_layers" "$no_mimo" 0
 sets=$(grep -Ec 'QCAINFO=|QNWCFG="[a-z0-9_/]*",[0-9]|QNWPREFCFG|CFUN|QNWLOCK|QSCAN' "$T/nsa/calls.log")
 eq "nsa: no set commands" "$sets" 0
-eq "nsa: batched calls (serving + 3 fast + 1 slow + qcainfo + qrsrp)" "$(wc -l < "$T/nsa/calls.log" | tr -d ' ')" 7
+eq "nsa: batched calls (serving + 3 fast + 1 slow + 1 ta + qcainfo + qrsrp)" "$(wc -l < "$T/nsa/calls.log" | tr -d ' ')" 8
 
 # ---- 2. LTE only: no NR reads, nr null ---------------------------------------
 QCMD="" run_case lte 1 RF_KEEP=1 RF_QENG=qeng_lte.txt

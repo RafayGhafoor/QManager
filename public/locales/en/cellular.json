@@ -2837,7 +2837,8 @@
       "unavailable": "Live readings are not available on this device.",
       "paused_empty": "Paused. Resume to start reading.",
       "hidden_empty": "Readings pause while this tab is in the background.",
-      "no_radio": "The modem has no service to read right now."
+      "no_radio": "The modem has no service to read right now.",
+      "session_cap": "Live readings pause after 10 minutes to go easy on the modem. Resume to keep reading."
     },
     "rat": {
       "lte": "LTE",

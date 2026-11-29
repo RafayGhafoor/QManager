@@ -48,6 +48,7 @@ eq "4g locked, one cell" "$(p '+QNWLOCK: "common/4g",1,250,104' common/4g)" true
 eq "4g locked, two cells" "$(p '+QNWLOCK: "common/4g",2,250,104,1300,5' common/4g)" true
 eq "5g no lock" "$(p '+QNWLOCK: "common/5g",0' common/5g)" false
 eq "5g locked" "$(p '+QNWLOCK: "common/5g",47,509070,30,41' common/5g)" true
+eq "5g locked to PCI 0" "$(p '+QNWLOCK: "common/5g",0,509070,30,41' common/5g)" true
 eq "5g bare key = no lock" "$(p '+QNWLOCK: "common/5g"' common/5g)" false
 eq "leading zeros = zero" "$(p '+QNWLOCK: "common/4g",00' common/4g)" false
 eq "leading zero 08 is a number" "$(p '+QNWLOCK: "common/4g",08' common/4g)" true
