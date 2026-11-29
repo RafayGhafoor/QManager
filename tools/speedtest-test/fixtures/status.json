@@ -1,0 +1,1 @@
+{"timestamp":1795800000,"network":{"type":"5G-NSA","ca_count":1,"carrier_components":[{"type":"PCC","technology":"LTE","band":"B1"},{"type":"SCC","technology":"NR","band":"N41"}]},"lte":{"rsrp":-75,"sinr":12},"nr":{"band":"N41","rsrp":-88,"sinr":9.5},"l1":{"age_s":3,"nr":{"mcs":14,"ri":2},"prb":{"mean":120.5}}}

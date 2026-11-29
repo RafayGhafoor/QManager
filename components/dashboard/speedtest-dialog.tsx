@@ -17,6 +17,7 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import { SegmentedField } from "@/components/ui/segmented-field";
 import { Skeleton } from "@/components/ui/skeleton";
 import { TonalBanner } from "@/components/ui/tonal-banner";
 import {
@@ -43,10 +44,12 @@ import {
   type SpeedtestStepState,
 } from "@/lib/speedtest-phases";
 import {
-  bytesToMbps,
   formatBytes,
+  formatSpeed,
   type SpeedtestFinalResult,
 } from "@/types/speedtest";
+
+import { SpeedtestHistoryView } from "./speedtest-history";
 
 // =============================================================================
 // SpeedtestDialog — the "Candy Console", in the M3 tonal system
@@ -184,15 +187,12 @@ const STEP_STATUS_KEY: Record<SpeedtestStepState, string> = {
 // -----------------------------------------------------------------------------
 
 /**
- * Two decimals under 100 Mbps, one above. The width of the figure is what is
- * being controlled: at 342.18 the third significant digit is noise the user
- * cannot act on, and a 6-character number in a 52px face is already the widest
- * thing in the dialog.
+ * Two decimals under 100 Mbps, one above (`formatSpeed`). The width of the figure
+ * is what is being controlled: at 342.18 the third significant digit is noise
+ * the user cannot act on, and a 6-character number in a 52px face is already the
+ * widest thing in the dialog. Takes bytes/s, as the CLI reports.
  */
-function mbpsText(bytesPerSec: number): string {
-  const mbps = bytesToMbps(bytesPerSec);
-  return mbps >= 100 ? mbps.toFixed(1) : mbps.toFixed(2);
-}
+const mbpsText = formatSpeed;
 
 // -----------------------------------------------------------------------------
 // TrackBar — the progress bar, local by design
@@ -922,12 +922,15 @@ function CompleteBody({
 function ErrorBody({
   t,
   error,
+  errorCode,
   failedAt,
   phaseFigures,
   onStart,
 }: {
   t: (key: string, opts?: Record<string, unknown>) => string;
   error: string | null;
+  /** The backend's error code; `timeout` is ours to phrase, the rest is machine voice. */
+  errorCode: string | null;
   failedAt: SpeedtestStep | null;
   phaseFigures: ReturnType<typeof useSpeedtest>["phaseFigures"];
   onStart: () => void;
@@ -955,8 +958,12 @@ function ErrorBody({
       >
         <MaterialSymbol name="error" filled size={30} className="flex-none" />
         <span className="text-center text-sm font-semibold">{headline}</span>
-        {error ? (
-          // Raw backend detail is machine voice — it is a string the device
+        {errorCode === "timeout" ? (
+          <span className="text-center text-[13px] leading-[1.5]">
+            {t("speedtest.error_timeout")}
+          </span>
+        ) : error ? (
+          // Raw backend detail is machine voice - it is a string the device
           // produced, not a sentence we wrote.
           <span className="text-center font-mono text-xs leading-[1.5] break-words">
             {error}
@@ -1046,6 +1053,7 @@ export function SpeedtestDialog({ open, onOpenChange }: SpeedtestDialogProps) {
     currentProgress,
     result,
     error,
+    errorCode,
     failedAt,
     phaseFigures,
     servers,
@@ -1058,9 +1066,13 @@ export function SpeedtestDialog({ open, onOpenChange }: SpeedtestDialogProps) {
     setSelectedServer,
   } = useSpeedtest();
 
+  // The dialog opens on the test; History is one tap away.
+  const [view, setView] = React.useState<"test" | "history">("test");
+
   // On open: re-attach to any run already in flight, and refresh the list.
   React.useEffect(() => {
     if (open) {
+      setView("test");
       refreshStatus();
       fetchServers();
     }
@@ -1147,11 +1159,31 @@ export function SpeedtestDialog({ open, onOpenChange }: SpeedtestDialogProps) {
           </DialogClose>
         </DialogHeader>
 
-        {showChips ? <StepChips phase={phase} failedAt={failedAt} /> : null}
+        <SegmentedField
+          value={view}
+          onValueChange={setView}
+          options={[
+            { value: "test", label: t("speedtest.tab_test") },
+            { value: "history", label: t("speedtest.tab_history") },
+          ]}
+          ariaLabel={t("speedtest.tab_aria")}
+          breakpoint="never"
+          // The active pill's fill marks it; a check would be a second mark.
+          glyph={() => null}
+        />
+
+        {view === "history" ? (
+          <SpeedtestHistoryView active={open} refreshKey={result} />
+        ) : null}
+
+        {view === "test" && showChips ? (
+          <StepChips phase={phase} failedAt={failedAt} />
+        ) : null}
 
         {/* Phase swaps ride the emphasized curve. `mode="wait"` keeps the two
             panels from overlapping in a box whose height is changing under
             them; the exit is `quick` so the wait does not read as a stall. */}
+        {view === "test" ? (
         <AnimatePresence mode="wait" initial={false}>
           <motion.div
             key={mode}
@@ -1219,6 +1251,7 @@ export function SpeedtestDialog({ open, onOpenChange }: SpeedtestDialogProps) {
               <ErrorBody
                 t={t}
                 error={error}
+                errorCode={errorCode}
                 failedAt={failedAt}
                 phaseFigures={phaseFigures}
                 onStart={start}
@@ -1226,6 +1259,7 @@ export function SpeedtestDialog({ open, onOpenChange }: SpeedtestDialogProps) {
             ) : null}
           </motion.div>
         </AnimatePresence>
+        ) : null}
       </DialogContent>
     </Dialog>
   );

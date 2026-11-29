@@ -635,6 +635,8 @@ All auth endpoints set `_SKIP_AUTH=1`.
 | `speedtest_start.sh` | POST | Start speed test |
 | `speedtest_status.sh` | GET | Get speedtest results |
 | `speedtest_check.sh` | GET | Check speedtest availability |
+| `speedtest_servers.sh` | GET | List nearby servers |
+| `speedtest_history.sh` | GET/POST | Speed test archive + schedule (`set_schedule`, `clear_history`) |
 
 #### Cellular Settings (`cellular/`)
 

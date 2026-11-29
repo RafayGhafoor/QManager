@@ -1,5 +1,15 @@
-import { useState, useEffect, useCallback, useRef } from "react";
+import { useState, useEffect, useCallback, useSyncExternalStore } from "react";
 import { authFetch } from "@/lib/auth-fetch";
+import {
+  INITIAL_SPEEDTEST_STATE,
+  LIVE_INTERVAL_MS,
+  asRunningPhase,
+  createSpeedtestStore,
+  isRunningPhase,
+  type SpeedtestPhase,
+  type SpeedtestPhaseFigures,
+  type SpeedtestState,
+} from "@/lib/speedtest-store";
 import type { SpeedtestStep } from "@/lib/speedtest-phases";
 import type {
   SpeedtestCheckResponse,
@@ -12,85 +22,91 @@ import type {
 } from "@/types/speedtest";
 
 // =============================================================================
-// useSpeedtest — Speedtest Lifecycle Hook
+// useSpeedtest - Speedtest Lifecycle Hook
 // =============================================================================
-// Manages the full speedtest lifecycle:
-//   1. Check if speedtest-cli is available (on mount)
-//   2. Detect if a test is already running (on dialog open, or continuously in
-//      `watch` mode)
-//   3. Start a new test
-//   4. Poll progress while running
-//   5. Surface final result on completion
+// A thin subscriber over the shared store in `lib/speedtest-store.ts`: the
+// dashboard tile (`watch`) and the dialog used to each run their own poll loop;
+// now there is ONE loop, paused while the tab is hidden, whose cadence is
+// derived from the run state (live while running, a cheap heartbeat for a
+// watcher, none otherwise). See that file for the scheduling rules.
 //
-// TWO CONSUMERS, TWO CADENCES
-// ---------------------------
-// The dialog mounts this hook to drive a test. The dashboard tile mounts it in
-// `watch` mode so a run started from another tab shows up without the user
-// opening anything. Those want very different polling costs, so the interval is
-// derived from the mode and the phase rather than being a constant:
-//
-//   watch + not running   -> DETECT_INTERVAL_MS (cheap heartbeat)
-//   running (either mode) -> LIVE_INTERVAL_MS   (smooth progress)
-//   dialog + not running  -> no polling at all
-//
-// SCHEDULING: setTimeout, NOT setInterval
-// ---------------------------------------
-// Measured on the device: while a test runs, the Ookla binary saturates the
-// single core and this endpoint takes up to ~30s to answer (it is normally
-// <1s). setInterval fires regardless of whether the previous request returned,
-// so a 500ms interval against a 30s response time queues ~60 overlapping
-// requests onto a CPU that is already the bottleneck. A self-scheduling
-// timeout books the next poll only after the current one settles, so under
-// load the cadence degrades instead of stampeding.
+// What stays per instance: the server picker (list, selection, loading/error)
+// and the availability check (cached once per page load).
 // =============================================================================
 
 const CGI_BASE = "/cgi-bin/quecmanager/at_cmd";
 
-/**
- * Cadence while a test is actively running — fast enough to animate.
- *
- * Exported because it is not only a polling number: `speedtest-dialog.tsx`'s
- * progress meter transitions its width LINEARLY over exactly this interval, so
- * the fill bridges one sample to the next rather than easing on top of the
- * data. That is a sanctioned exception to The One-Scale Rule and it is only
- * true while the two numbers are the same number — retuning this constant with
- * a second copy sitting in a class list would leave the bar silently lagging,
- * with no error anywhere. The meter reads it from here.
- */
-export const LIVE_INTERVAL_MS = 500;
-/** Cadence for `watch` consumers just checking whether a run has appeared. */
-const DETECT_INTERVAL_MS = 10_000;
+// The store's names stay importable from here: the dialog's progress meter
+// derives its transition duration from LIVE_INTERVAL_MS.
+export { LIVE_INTERVAL_MS, asRunningPhase };
+export type { SpeedtestPhase, SpeedtestPhaseFigures };
 
-/**
- * Ookla's ping phase emits ~5 progress lines and finishes inside one second,
- * so at the live cadence it would be gone in a frame or two — the step chips
- * would appear to jump from "connecting" straight to "download", with latency
- * completing before it was ever seen to start. Hold the ping phase on screen
- * for at least this long so the three-step sequence reads as three steps.
- * This delays only the *presentation*; the test itself is unaffected.
- */
-const PING_FLOOR_MS = 600;
+// -----------------------------------------------------------------------------
+// The one store, wired to the network
+// -----------------------------------------------------------------------------
 
-export type SpeedtestPhase =
-  | "idle"
-  | "initializing"
-  | "ping"
-  | "download"
-  | "upload"
-  | "complete"
-  | "error";
+async function fetchStatus(): Promise<SpeedtestStatusResponse | null> {
+  const resp = await authFetch(`${CGI_BASE}/speedtest_status.sh`);
+  if (!resp.ok) return null;
+  return (await resp.json()) as SpeedtestStatusResponse;
+}
 
-/** Last bandwidth seen for a phase, in bytes/sec, kept so a failed run can still report what it managed. */
-export interface SpeedtestPhaseFigures {
-  download?: number;
-  upload?: number;
+async function postStart(
+  serverId: number | null,
+): Promise<SpeedtestStartResponse | null> {
+  const body: Record<string, unknown> = {};
+  if (serverId !== null) body.server_id = serverId;
+  const resp = await authFetch(`${CGI_BASE}/speedtest_start.sh`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  });
+  if (!resp.ok) return null;
+  return (await resp.json()) as SpeedtestStartResponse;
+}
+
+const store = createSpeedtestStore({
+  fetchStatus,
+  postStart,
+  now: () => Date.now(),
+  setTimeout: (fn, ms) => setTimeout(fn, ms),
+  clearTimeout: (h) => clearTimeout(h as ReturnType<typeof setTimeout>),
+  visibility:
+    typeof document === "undefined"
+      ? undefined
+      : {
+          isHidden: () => document.visibilityState === "hidden",
+          onChange: (listener) => {
+            document.addEventListener("visibilitychange", listener);
+            return () =>
+              document.removeEventListener("visibilitychange", listener);
+          },
+        },
+});
+
+/** One availability read per page load, shared by every instance. */
+let availabilityRead: Promise<boolean> | null = null;
+function readAvailability(): Promise<boolean> {
+  if (!availabilityRead) {
+    availabilityRead = (async () => {
+      try {
+        const resp = await authFetch(`${CGI_BASE}/speedtest_check.sh`);
+        if (!resp.ok) return false;
+        const data: SpeedtestCheckResponse = await resp.json();
+        return data.available;
+      } catch {
+        return false;
+      }
+    })();
+  }
+  return availabilityRead;
 }
 
 export interface UseSpeedtestOptions {
   /**
-   * Poll continuously (at DETECT_INTERVAL_MS) even when no test is running, so
-   * a run started elsewhere is picked up. The dashboard tile sets this; the
-   * dialog does not.
+   * Poll continuously (at a cheap cadence) even when no test is running, so a
+   * run started elsewhere - another tab, or the schedule - is picked up. The
+   * dashboard tile sets this; the dialog does not.
    */
   watch?: boolean;
 }
@@ -100,7 +116,7 @@ export interface UseSpeedtestReturn {
   isAvailable: boolean | null;
   /** Current phase of the speedtest lifecycle */
   phase: SpeedtestPhase;
-  /** 0–1 progress within the current phase */
+  /** 0-1 progress within the current phase */
   progress: number;
   /** Latest progress data from the running test */
   currentProgress: SpeedtestProgressLine | null;
@@ -108,6 +124,8 @@ export interface UseSpeedtestReturn {
   result: SpeedtestFinalResult | null;
   /** Error message if something went wrong */
   error: string | null;
+  /** Backend error code of a failed run (e.g. "timeout"), for localised copy */
+  errorCode: string | null;
   /** Which step was in flight when the run failed (null if it failed before any step) */
   failedAt: SpeedtestStep | null;
   /** Best-known figures from steps that completed before a failure */
@@ -124,7 +142,7 @@ export interface UseSpeedtestReturn {
   serversError: boolean;
   /** Start a new speedtest */
   start: () => Promise<void>;
-  /** Refresh status (detect if a test is running from another tab) */
+  /** Refresh status (detect a test running elsewhere, or load the cached result) */
   refreshStatus: () => Promise<void>;
   /** Fetch nearby servers */
   fetchServers: () => Promise<void>;
@@ -137,384 +155,71 @@ export function useSpeedtest(
 ): UseSpeedtestReturn {
   const { watch = false } = options;
 
+  const subscribe = useCallback(
+    (cb: () => void) => store.subscribe(cb, watch),
+    [watch],
+  );
+  const state: SpeedtestState = useSyncExternalStore(
+    subscribe,
+    store.getSnapshot,
+    () => INITIAL_SPEEDTEST_STATE,
+  );
+
   const [isAvailable, setIsAvailable] = useState<boolean | null>(null);
-  const [phase, setPhase] = useState<SpeedtestPhase>("idle");
-  const [progress, setProgress] = useState(0);
-  const [currentProgress, setCurrentProgress] =
-    useState<SpeedtestProgressLine | null>(null);
-  const [result, setResult] = useState<SpeedtestFinalResult | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const [failedAt, setFailedAt] = useState<SpeedtestStep | null>(null);
-  const [phaseFigures, setPhaseFigures] = useState<SpeedtestPhaseFigures>({});
   const [servers, setServers] = useState<SpeedtestServerEntry[]>([]);
   const [selectedServer, setSelectedServer] = useState<number | null>(null);
   const [isLoadingServers, setIsLoadingServers] = useState(false);
   const [serversError, setServersError] = useState(false);
 
-  const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const inFlightRef = useRef(false);
-  const mountedRef = useRef(true);
-  /** Live mirror of `phase`, so the scheduler can pick a cadence without re-creating itself. */
-  const phaseRef = useRef<SpeedtestPhase>("idle");
-  /** When the ping phase was first shown, for the PING_FLOOR_MS hold. */
-  const pingShownAtRef = useRef<number | null>(null);
-  /** A phase advance deferred by the ping floor, applied when the floor expires. */
-  const deferredRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  /**
-   * True while start()'s POST is in flight. The poll loop wakes the moment the
-   * phase turns `initializing`, before the wrapper has written its PID file,
-   * so the status endpoint can still answer with the PREVIOUS run's verdict
-   * (or idle). Those answers are about the old run and are ignored until the
-   * start request settles.
-   */
-  const startingRef = useRef(false);
-
-  const isRunning =
-    phase === "initializing" ||
-    phase === "ping" ||
-    phase === "download" ||
-    phase === "upload";
-
-  // ---------------------------------------------------------------------------
-  // Cleanup on unmount
-  // ---------------------------------------------------------------------------
   useEffect(() => {
-    mountedRef.current = true;
+    let live = true;
+    void readAvailability().then((ok) => {
+      if (live) setIsAvailable(ok);
+    });
     return () => {
-      mountedRef.current = false;
-      if (timerRef.current) clearTimeout(timerRef.current);
-      if (deferredRef.current) clearTimeout(deferredRef.current);
-      timerRef.current = null;
-      deferredRef.current = null;
+      live = false;
     };
   }, []);
 
-  // ---------------------------------------------------------------------------
-  // Check availability (once on mount)
-  // ---------------------------------------------------------------------------
-  useEffect(() => {
-    const check = async () => {
-      try {
-        const resp = await authFetch(`${CGI_BASE}/speedtest_check.sh`);
-        if (!resp.ok) {
-          if (mountedRef.current) setIsAvailable(false);
-          return;
-        }
-        const data: SpeedtestCheckResponse = await resp.json();
-        if (mountedRef.current) setIsAvailable(data.available);
-      } catch {
-        if (mountedRef.current) setIsAvailable(false);
-      }
-    };
-    check();
-  }, []);
-
-  // ---------------------------------------------------------------------------
-  // Fetch nearby servers
-  //
   // cgi_base.sh emits its failures as {"success":false,...} with HTTP 200, so
-  // `resp.ok` is true on every failure mode this endpoint has. Without an
-  // explicit error flag the list silently collapses to "Automatic" only and the
-  // user is told nothing — which is the most likely outcome on a modem that has
-  // just lost its connection, i.e. exactly when someone opens a speed test.
-  // ---------------------------------------------------------------------------
+  // `resp.ok` is true on every failure mode this endpoint has: without an
+  // explicit error flag the list silently collapses to "Automatic" only.
   const fetchServers = useCallback(async () => {
     setIsLoadingServers(true);
     setServersError(false);
     try {
       const resp = await authFetch(`${CGI_BASE}/speedtest_servers.sh`);
       if (!resp.ok) {
-        if (mountedRef.current) setServersError(true);
+        setServersError(true);
         return;
       }
       const data: SpeedtestServersResponse = await resp.json();
-      if (!mountedRef.current) return;
-      if (data.success && data.servers) {
-        setServers(data.servers);
-      } else {
-        setServersError(true);
-      }
+      if (data.success && data.servers) setServers(data.servers);
+      else setServersError(true);
     } catch {
-      if (mountedRef.current) setServersError(true);
+      setServersError(true);
     } finally {
-      if (mountedRef.current) setIsLoadingServers(false);
+      setIsLoadingServers(false);
     }
   }, []);
 
-  // ---------------------------------------------------------------------------
-  // Phase application, with the ping floor
-  //
-  // Advancing out of `ping` is deferred until the floor has elapsed. Every
-  // other transition is immediate — in particular `complete` and `error` are
-  // never delayed, because a finished or failed run must not be held behind a
-  // cosmetic timer.
-  // ---------------------------------------------------------------------------
-  const applyPhase = useCallback((next: SpeedtestPhase) => {
-    const commit = (p: SpeedtestPhase) => {
-      if (!mountedRef.current) return;
-      phaseRef.current = p;
-      setPhase(p);
-      if (p === "ping" && pingShownAtRef.current === null) {
-        pingShownAtRef.current = Date.now();
-      }
-      if (p !== "ping") pingShownAtRef.current = null;
-    };
-
-    if (deferredRef.current) {
-      clearTimeout(deferredRef.current);
-      deferredRef.current = null;
-    }
-
-    const leavingPing =
-      phaseRef.current === "ping" && next !== "ping" && next !== "error";
-    const shownFor = pingShownAtRef.current
-      ? Date.now() - pingShownAtRef.current
-      : Number.POSITIVE_INFINITY;
-
-    if (leavingPing && shownFor < PING_FLOOR_MS) {
-      deferredRef.current = setTimeout(() => {
-        deferredRef.current = null;
-        commit(next);
-      }, PING_FLOOR_MS - shownFor);
-      return;
-    }
-
-    commit(next);
-  }, []);
-
-  // ---------------------------------------------------------------------------
-  // Core poll
-  // ---------------------------------------------------------------------------
-  const pollStatus = useCallback(async () => {
-    try {
-      const resp = await authFetch(`${CGI_BASE}/speedtest_status.sh`);
-      if (!resp.ok) return;
-      const data: SpeedtestStatusResponse = await resp.json();
-      if (!mountedRef.current) return;
-      if (startingRef.current && data.status !== "running") return;
-
-      switch (data.status) {
-        case "idle":
-          // A run we were following cannot end in "idle": a finished run leaves
-          // a result and a failed one an error (speedtest_status.sh keeps both
-          // until the next start). Idle here means the verdict was lost, e.g.
-          // an older backend that handed the error to whichever poller
-          // harvested it first. Report it as a failure instead of silently
-          // dropping back to the start view (B5.23).
-          if (isRunningPhase(phaseRef.current)) {
-            setFailedAt(asStep(phaseRef.current));
-            applyPhase("error");
-            setError("Process exited without producing results");
-            setCurrentProgress(null);
-          }
-          // Otherwise: nothing to do (idle already, or viewing a result).
-          break;
-
-        case "running": {
-          // A `running` response with NO phase is the status endpoint's lock
-          // contention answer — it means "a test is in flight but I could not
-          // read its state this instant". Defaulting to "initializing" here
-          // would snap a download back to "Connecting" every time the lock was
-          // busy, so an absent phase preserves whatever we already had.
-          //
-          // An UNRECOGNISED phase (the endpoint's own `*)` arm answers
-          // "running" whenever the last NDJSON line is not one of the four
-          // progress types — Ookla's log events interleave with them) is
-          // treated the same way, and that is what keeps the poll loop alive:
-          // assigning it would put a value outside `SpeedtestPhase` into
-          // `phase`, `isRunning` would go false, and a dialog (which only
-          // polls while running) would freeze mid-run with no progress and no
-          // result.
-          const next = asRunningPhase(data.phase);
-          if (next) {
-            applyPhase(next);
-          } else if (!isRunningPhase(phaseRef.current)) {
-            applyPhase("initializing");
-          }
-
-          const p = data.progress;
-          if (p && typeof p === "object") {
-            setCurrentProgress(p);
-            if (p.type === "ping") setProgress(p.ping.progress);
-            else if (p.type === "download") {
-              setProgress(p.download.progress);
-              setPhaseFigures((prev) => ({
-                ...prev,
-                download: p.download.bandwidth,
-              }));
-            } else if (p.type === "upload") {
-              setProgress(p.upload.progress);
-              setPhaseFigures((prev) => ({
-                ...prev,
-                upload: p.upload.bandwidth,
-              }));
-            } else setProgress(0);
-          }
-          break;
-        }
-
-        case "complete":
-          applyPhase("complete");
-          setProgress(1);
-          setResult(data.result);
-          setCurrentProgress(null);
-          break;
-
-        case "error":
-          // Record which step died BEFORE flipping the phase, so the step chips
-          // can keep reporting how far the run actually got.
-          setFailedAt(asStep(phaseRef.current));
-          applyPhase("error");
-          setError(data.detail || data.error);
-          setCurrentProgress(null);
-          break;
-      }
-    } catch {
-      // Network error during poll — not critical, retry on the next tick
-    }
-  }, [applyPhase]);
-
-  // ---------------------------------------------------------------------------
-  // Self-scheduling poll loop
-  //
-  // `inFlightRef` is the anti-stampede guard: a tick that fires while the
-  // previous request is still outstanding does nothing, because that request's
-  // own completion will book the next one.
-  // ---------------------------------------------------------------------------
-  useEffect(() => {
-    const shouldPoll = watch || isRunning;
-    if (!shouldPoll) {
-      if (timerRef.current) clearTimeout(timerRef.current);
-      timerRef.current = null;
-      return;
-    }
-
-    let cancelled = false;
-
-    const tick = async () => {
-      if (cancelled || !mountedRef.current) return;
-      if (!inFlightRef.current) {
-        inFlightRef.current = true;
-        try {
-          await pollStatus();
-        } finally {
-          inFlightRef.current = false;
-        }
-      }
-      if (cancelled || !mountedRef.current) return;
-      const delay = isRunningPhase(phaseRef.current)
-        ? LIVE_INTERVAL_MS
-        : DETECT_INTERVAL_MS;
-      timerRef.current = setTimeout(tick, delay);
-    };
-
-    tick();
-
-    return () => {
-      cancelled = true;
-      if (timerRef.current) clearTimeout(timerRef.current);
-      timerRef.current = null;
-    };
-  }, [watch, isRunning, pollStatus]);
-
-  // ---------------------------------------------------------------------------
-  // Start a new test
-  // ---------------------------------------------------------------------------
-  const start = useCallback(async () => {
-    setError(null);
-    setResult(null);
-    setFailedAt(null);
-    setPhaseFigures({});
-    setProgress(0);
-    setCurrentProgress(null);
-    applyPhase("initializing");
-    startingRef.current = true;
-
-    try {
-      const body: Record<string, unknown> = {};
-      if (selectedServer !== null) {
-        body.server_id = selectedServer;
-      }
-
-      const resp = await authFetch(`${CGI_BASE}/speedtest_start.sh`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(body),
-      });
-
-      if (!resp.ok) {
-        if (!mountedRef.current) return;
-        applyPhase("error");
-        setError("Failed to start speedtest (HTTP error)");
-        return;
-      }
-
-      const data: SpeedtestStartResponse = await resp.json();
-      if (!mountedRef.current) return;
-
-      if (!data.success) {
-        if (data.error === "already_running") {
-          // Another tab/instance started it — follow along. The poll effect is
-          // already live because the phase is `initializing`.
-          return;
-        }
-        applyPhase("error");
-        setError(data.detail || data.error || "Unknown error");
-        return;
-      }
-      // Success — the poll effect picks it up from the `initializing` phase.
-    } catch (err) {
-      if (mountedRef.current) {
-        applyPhase("error");
-        setError(
-          err instanceof Error ? err.message : "Failed to start speedtest",
-        );
-      }
-    } finally {
-      startingRef.current = false;
-    }
-  }, [applyPhase, selectedServer]);
-
-  // ---------------------------------------------------------------------------
-  // Refresh status — called on dialog open to detect in-progress tests
-  // or load cached results from a previous run
-  // ---------------------------------------------------------------------------
-  const refreshStatus = useCallback(async () => {
-    try {
-      const resp = await authFetch(`${CGI_BASE}/speedtest_status.sh`);
-      if (!resp.ok) return;
-      const data: SpeedtestStatusResponse = await resp.json();
-      if (!mountedRef.current) return;
-
-      if (data.status === "running") {
-        applyPhase(
-          asRunningPhase(data.phase) ??
-            (isRunningPhase(phaseRef.current)
-              ? phaseRef.current
-              : "initializing"),
-        );
-        if (data.progress) setCurrentProgress(data.progress);
-      } else if (data.status === "complete") {
-        applyPhase("complete");
-        setResult(data.result);
-        setProgress(1);
-      }
-      // idle or error — user can start a new test
-    } catch {
-      // Silent failure
-    }
-  }, [applyPhase]);
+  const start = useCallback(
+    () => store.start(selectedServer),
+    [selectedServer],
+  );
+  const refreshStatus = useCallback(() => store.refresh(), []);
 
   return {
     isAvailable,
-    phase,
-    progress,
-    currentProgress,
-    result,
-    error,
-    failedAt,
-    phaseFigures,
-    isRunning,
+    phase: state.phase,
+    progress: state.progress,
+    currentProgress: state.currentProgress,
+    result: state.result,
+    error: state.error,
+    errorCode: state.errorCode,
+    failedAt: state.failedAt,
+    phaseFigures: state.phaseFigures,
+    isRunning: isRunningPhase(state.phase),
     servers,
     selectedServer,
     isLoadingServers,
@@ -524,44 +229,4 @@ export function useSpeedtest(
     fetchServers,
     setSelectedServer,
   };
-}
-
-// =============================================================================
-// Helpers
-// =============================================================================
-
-function isRunningPhase(p: SpeedtestPhase): boolean {
-  return (
-    p === "initializing" || p === "ping" || p === "download" || p === "upload"
-  );
-}
-
-/**
- * The status endpoint's `phase`, narrowed to one this hook can adopt.
- *
- * The CGI's contract there is deliberately looser than `SpeedtestPhase`: its
- * `*)` arm answers `"running"` for any NDJSON type it does not model, which
- * happens routinely because Ookla interleaves `{"type":"log",...}` events
- * with the progress lines (and a `result` line is visible while the process is
- * still alive). Returning null for those is the whole point: an unknown string
- * in `phase` is not a running phase, so `isRunning` would go false and the poll
- * loop would stop mid-run.
- *
- * Exported for its test — the poll loop it protects cannot be exercised here.
- */
-export function asRunningPhase(p: unknown): SpeedtestPhase | null {
-  switch (p) {
-    case "initializing":
-    case "ping":
-    case "download":
-    case "upload":
-      return p;
-    default:
-      return null;
-  }
-}
-
-/** Narrow a phase to a step chip, or null when the phase is off-sequence. */
-function asStep(p: SpeedtestPhase): SpeedtestStep | null {
-  return p === "ping" || p === "download" || p === "upload" ? p : null;
 }

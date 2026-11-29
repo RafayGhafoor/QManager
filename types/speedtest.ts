@@ -166,9 +166,78 @@ export interface SpeedtestStartResponse {
 /** GET /cgi-bin/.../speedtest_status.sh */
 export type SpeedtestStatusResponse =
   | { status: "idle" }
-  | { status: "running"; phase: string; progress: SpeedtestProgressLine }
+  | {
+      status: "running";
+      /** Absent on the endpoint's lock-contention answer. */
+      phase?: string;
+      progress?: SpeedtestProgressLine | null;
+    }
   | { status: "complete"; result: SpeedtestFinalResult }
   | { status: "error"; error: string; detail?: string };
+
+// --- Archive + schedule (speedtest_history.sh) -------------------------------
+
+/** What the radio looked like when a test finished. Every field may be null. */
+export interface SpeedtestSnapshot {
+  /** "LTE" | "NSA" | "SA" */
+  rat: string | null;
+  lte_rsrp: number | null;
+  lte_sinr: number | null;
+  nr_rsrp: number | null;
+  nr_sinr: number | null;
+  /** Lower case, e.g. "n41" */
+  nr_band: string | null;
+  /** Aggregated carriers (PCC + SCCs) */
+  ca: number | null;
+  /** Present only while the poller's L1 sampling is on */
+  prb_mean: number | null;
+  nr_mcs: number | null;
+  nr_ri: number | null;
+}
+
+export type SpeedtestTrigger = "manual" | "scheduled";
+
+/** One archived test. Rates are BITS per second, unlike the live CLI lines. */
+export interface SpeedtestHistoryRow {
+  /** Epoch seconds; 0 when the router clock was never set. */
+  ts: number;
+  trigger: SpeedtestTrigger;
+  dl_bps: number;
+  ul_bps: number;
+  ping_ms: number;
+  jitter_ms: number;
+  server: string;
+  bytes_dl: number;
+  bytes_ul: number;
+  snap: SpeedtestSnapshot | null;
+}
+
+export const SPEEDTEST_SCHEDULE_HOURS = [2, 4, 6, 12, 24] as const;
+export type SpeedtestScheduleHours = (typeof SPEEDTEST_SCHEDULE_HOURS)[number];
+
+export interface SpeedtestSchedule {
+  enabled: boolean;
+  interval_h: SpeedtestScheduleHours;
+  /** Epoch seconds the next scheduled test is due, or null (not enabled / never ran) */
+  next_ts: number | null;
+}
+
+/** GET /cgi-bin/.../speedtest_history.sh (rows newest LAST) */
+export interface SpeedtestHistoryResponse {
+  success: boolean;
+  rows?: SpeedtestHistoryRow[];
+  schedule?: SpeedtestSchedule;
+  error?: string;
+  detail?: string;
+}
+
+/** POST /cgi-bin/.../speedtest_history.sh */
+export interface SpeedtestHistoryMutationResponse {
+  success: boolean;
+  schedule?: SpeedtestSchedule;
+  error?: string;
+  detail?: string;
+}
 
 // --- Utility Functions -------------------------------------------------------
 
@@ -177,12 +246,10 @@ export function bytesToMbps(bytesPerSec: number): number {
   return (bytesPerSec * 8) / 1_000_000;
 }
 
-/** Format Mbps for display (e.g. "485.4 Mbps") */
+/** Format Mbps for display, no unit (two decimals under 100 Mbps, one above). */
 export function formatSpeed(bytesPerSec: number): string {
   const mbps = bytesToMbps(bytesPerSec);
-  if (mbps >= 100) return `${mbps.toFixed(1)}`;
-  if (mbps >= 10) return `${mbps.toFixed(2)}`;
-  return `${mbps.toFixed(2)}`;
+  return mbps >= 100 ? mbps.toFixed(1) : mbps.toFixed(2);
 }
 
 /** Format bytes for data transferred display */

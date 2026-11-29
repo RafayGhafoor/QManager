@@ -1,0 +1,13 @@
+#!/bin/sh
+# Test shim for OpenWrt jsonfilter (-i FILE -e '@.a.b[*].c') on top of jq.
+f=""; e=""
+while [ $# -gt 0 ]; do
+    case "$1" in
+        -i) f="$2"; shift 2 ;;
+        -e) e="$2"; shift 2 ;;
+        *) shift ;;
+    esac
+done
+[ -f "$f" ] || exit 1
+path=$(printf '%s' "$e" | sed -e 's/^@//' -e 's/\[\*\]/[]/g')
+jq -r "($path) // empty" "$f" 2>/dev/null

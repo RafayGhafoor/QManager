@@ -936,6 +936,25 @@ retire_broker_pidfile() {
     return 0
 }
 
+# The speed test's run state moved from fixed /tmp names to the root-only run
+# dir (/var/run/qmanager/speedtest). Drop the old files so nothing reads them
+# again; a legacy test still alive keeps its pid file (and is left to finish).
+retire_speedtest_tmp() {
+    local legacy_pid=""
+    if [ -f /tmp/qmanager_speedtest.pid ]; then
+        legacy_pid=$(cat /tmp/qmanager_speedtest.pid 2>/dev/null)
+        if [ -n "$legacy_pid" ] && kill -0 "$legacy_pid" 2>/dev/null; then
+            return 0
+        fi
+    fi
+    rm -f /tmp/qmanager_speedtest.pid /tmp/qmanager_speedtest.lock \
+          /tmp/qmanager_speedtest_output /tmp/qmanager_speedtest_error \
+          /tmp/qmanager_speedtest_result.json /tmp/qmanager_speedtest_result.json.tmp \
+          /tmp/qmanager_speedtest_failed.json /tmp/qmanager_speedtest_failed.json.tmp \
+          /tmp/qmanager_speedtest_servers.json 2>/dev/null || true
+    return 0
+}
+
 install_packages() {
     step "Installing required packages"
 
@@ -1408,6 +1427,22 @@ seed_uci_defaults() {
         info "Seeded quecmanager.metrics.freshness=adaptive"
     else
         info "quecmanager.metrics.freshness already set — preserving user choice"
+    fi
+
+    # Scheduled speed test — opt-in, OFF by default (each run downloads several
+    # hundred MB). The hourly cron line is written by the history CGI when the
+    # operator turns it on, never here. Never overwrite an existing user choice.
+    if ! uci -q get quecmanager.speedtest >/dev/null 2>&1; then
+        uci set quecmanager.speedtest=speedtest
+    fi
+    if ! uci -q get quecmanager.speedtest.schedule_enabled >/dev/null 2>&1; then
+        uci set quecmanager.speedtest.schedule_enabled='0'
+        info "Seeded quecmanager.speedtest.schedule_enabled=0 (scheduled tests off)"
+    else
+        info "quecmanager.speedtest.schedule_enabled already set — preserving user choice"
+    fi
+    if ! uci -q get quecmanager.speedtest.schedule_interval_h >/dev/null 2>&1; then
+        uci set quecmanager.speedtest.schedule_interval_h='6'
     fi
 
     # PCIe ASPM policy — applied at boot by qmanager_eth_link. The stock
@@ -2449,6 +2484,7 @@ ipk_preinst() {
     mark_version_pending
     retire_bandwidth_monitor
     retire_low_power
+    retire_speedtest_tmp
     stop_services
     printf '%s\n' "$RUNNING_BEFORE_STOP" > "$IPK_RUNNING_FILE"
 
@@ -2652,6 +2688,7 @@ main() {
     # Same rules; also before stop_services so qcmd can still restore CFUN=1.
     retire_low_power
     retire_broker_pidfile
+    retire_speedtest_tmp
 
     if [ "$DO_PACKAGES" = "1" ]; then
         install_packages

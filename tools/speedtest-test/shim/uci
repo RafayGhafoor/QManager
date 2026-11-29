@@ -1,0 +1,19 @@
+#!/bin/sh
+# Test shim for the few uci verbs the speed test uses. State: $ST_TEST_UCI (key=value lines).
+db="${ST_TEST_UCI:?}"
+[ "$1" = "-q" ] && shift
+case "$1" in
+    get)
+        [ -f "$db" ] || exit 1
+        v=$(grep "^$2=" "$db" | tail -n 1)
+        [ -n "$v" ] || exit 1
+        printf '%s\n' "${v#*=}"
+        ;;
+    set)
+        k="${2%%=*}"; v="${2#*=}"
+        { [ -f "$db" ] && grep -v "^$k=" "$db"; printf '%s=%s\n' "$k" "$v"; } > "$db.new"
+        mv "$db.new" "$db"
+        ;;
+    commit) ;;
+esac
+exit 0

@@ -16,9 +16,8 @@ qlog_init "cgi_speedtest_check"
 cgi_headers
 cgi_handle_options
 
-# --- Check for speedtest binary ----------------------------------------------
 if command -v speedtest >/dev/null 2>&1; then
-    jq -n '{"available":true}'
+    printf '{"available":true}\n'
 else
-    jq -n '{"available":false}'
+    printf '{"available":false}\n'
 fi
