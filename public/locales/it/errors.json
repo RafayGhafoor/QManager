@@ -222,5 +222,6 @@
   "ota_rate_limited": "Il server delle release sta limitando le richieste. Riprova più tardi.",
   "ota_opkg_managed": "QManager è installato come pacchetto. Aggiornalo con il gestore pacchetti.",
   "ota_curl_missing": "Uno strumento necessario all'aggiornamento (curl) non è installato sul modem.",
-  "ota_bad_request": "La richiesta di aggiornamento era incompleta. Riprova."
+  "ota_bad_request": "La richiesta di aggiornamento era incompleta. Riprova.",
+  "ota_insufficient_space": "Non c'è abbastanza spazio libero sul modem per installare l'aggiornamento. Libera spazio e riprova."
 }

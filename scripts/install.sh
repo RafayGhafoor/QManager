@@ -39,6 +39,7 @@
 #   --no-start         Do not start services after install
 #   --no-reboot        Do not reboot after install (OTA path uses this)
 #   --force            Skip modem firmware detection
+#   --force-space      Install even when free flash is below the headroom guard
 #   --ignore-package   Install over an opkg-managed (sdxpinn-qmanager) install
 #   --configure        Package mode: configure files opkg already placed
 #                      (the ipk postinst runs this; never prompts or reboots)
@@ -2276,6 +2277,46 @@ reboot_system() {
     die "Cannot find reboot command"
 }
 
+# --- Flash headroom guard ----------------------------------------------------
+# Refuse to start when free flash is below the headroom an install needs (a
+# second copy of the web tree is staged beside the live one: ~9 MB transient on
+# a 32 MB UBIFS overlay). DUPLICATE of usr/lib/qmanager/storage_lib.sh: this
+# script runs from a freshly extracted tree before the libs are copied, so it
+# cannot source it. Keep both in step (default 10752 KB, UCI
+# quecmanager.update.min_free_kb clamped 2048..65536, overlay then /usrdata then
+# /www). Unreadable free space fails open. --force-space skips it.
+check_install_space() {
+    local req
+    local free
+    local p
+    [ "$DO_FORCE_SPACE" = "1" ] && { warn "Skipping the free-space check (--force-space)"; return 0; }
+    req=$(uci -q get quecmanager.update.min_free_kb 2>/dev/null)
+    case "$req" in
+        ''|*[!0-9]*) req=10752 ;;
+        *)
+            req=$(printf '%s' "$req" | awk '{ printf "%d", $1 + 0 }')
+            [ "$req" -lt 2048 ] && req=2048
+            [ "$req" -gt 65536 ] && req=65536
+            ;;
+    esac
+    free=""
+    for p in ${QM_STORAGE_PATHS:-/overlay /usrdata /www}; do
+        [ -e "$p" ] || continue
+        free=$(df -P -k "$p" 2>/dev/null | awk 'NR == 2 && $4 ~ /^[0-9]+$/ { print $4; exit }')
+        [ -n "$free" ] && break
+    done
+    if [ -z "$free" ]; then
+        warn "Could not read free storage; continuing without the space check"
+        return 0
+    fi
+    if [ "$free" -lt "$req" ]; then
+        error "Not enough free storage to install: ${free} KB free, ${req} KB needed."
+        error "Free some space, or re-run with --force-space to install anyway."
+        die "Installation needs ${req} KB free (have ${free} KB)"
+    fi
+    info "Free storage ok (${free} KB free, ${req} KB needed)"
+}
+
 # --- Usage -------------------------------------------------------------------
 
 usage() {
@@ -2292,6 +2333,7 @@ Options:
   --no-start         Do not start services after install
   --no-reboot        Do not reboot after install (used by OTA)
   --force            Skip modem firmware detection
+  --force-space      Install even when free flash is below the headroom guard
   --ignore-package   Install over an opkg-managed (sdxpinn-qmanager) install
   --configure        Package mode (ipk postinst): configure placed files
   --help, -h         Show this help
@@ -2516,6 +2558,7 @@ main() {
     DO_PACKAGES=1
     DO_REBOOT=1
     DO_FORCE=0
+    DO_FORCE_SPACE=0
     DO_IGNORE_PACKAGE=0
 
     while [ $# -gt 0 ]; do
@@ -2529,6 +2572,7 @@ main() {
             --no-start)      DO_START=0 ;;
             --no-reboot)     DO_REBOOT=0 ;;
             --force)         DO_FORCE=1 ;;
+            --force-space)   DO_FORCE_SPACE=1 ;;
             --help|-h)       usage; exit 0 ;;
             *)
                 error "Unknown option: $1"
@@ -2563,6 +2607,8 @@ main() {
     trap 'rm -f "$WATCHCAT_LOCK" 2>/dev/null || true' EXIT INT TERM
 
     log_init
+
+    check_install_space
 
     # Compute total step count for the progress bar
     TOTAL_STEPS=1  # preflight

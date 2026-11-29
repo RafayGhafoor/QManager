@@ -222,5 +222,6 @@
   "ota_rate_limited": "Server rilis membatasi permintaan. Coba lagi nanti.",
   "ota_opkg_managed": "QManager dipasang sebagai paket. Perbarui melalui pengelola paket.",
   "ota_curl_missing": "Alat yang dibutuhkan pembaruan (curl) tidak terpasang di modem.",
-  "ota_bad_request": "Permintaan pembaruan tidak lengkap. Coba lagi."
+  "ota_bad_request": "Permintaan pembaruan tidak lengkap. Coba lagi.",
+  "ota_insufficient_space": "Ruang kosong di modem tidak cukup untuk memasang pembaruan. Kosongkan ruang lalu coba lagi."
 }

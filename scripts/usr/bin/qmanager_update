@@ -45,6 +45,9 @@ EXTRACT_ROOT="$UPDATE_WORK/extract"
 INSTALL_LOG="/tmp/qmanager_install.log"
 
 [ -f /usr/lib/qmanager/safe_tmp.sh ] && . /usr/lib/qmanager/safe_tmp.sh
+# Flash headroom (sl_install_check). A missing lib means no guard here; install.sh
+# carries its own copy of the same check.
+[ -f /usr/lib/qmanager/storage_lib.sh ] && . /usr/lib/qmanager/storage_lib.sh
 
 # URL prefix used for SSRF protection on all downloads
 GITHUB_REPO_PREFIX="https://github.com/RafayGhafoor/QManager/releases/download/"
@@ -353,6 +356,18 @@ preflight() {
     # watchdog stops so a refused run changes nothing.
     if [ -f /usr/lib/opkg/info/sdxpinn-qmanager.control ]; then
         die "QManager is managed by the package manager; update it with opkg" ota_opkg_managed
+    fi
+
+    # Flash headroom: an install stages a second copy of the web tree and its
+    # peak was ~9 MB on a 32 MB overlay, so refuse BEFORE anything is stopped
+    # or downloaded rather than fail halfway with a half-written tree. Unknown
+    # free space (df unreadable) fails open.
+    if type sl_install_check >/dev/null 2>&1; then
+        sl_install_check
+        if [ "$SL_OK" = "0" ]; then
+            die "Not enough free storage for an update (${SL_FREE_KB} KB free, ${SL_REQUIRED_KB} KB needed)" ota_insufficient_space
+        fi
+        log_info "Storage headroom ok (${SL_FREE_KB:-unknown} KB free, ${SL_REQUIRED_KB} KB needed)"
     fi
 
     # Stop the watchdog early — it might try to recover from "network down"
