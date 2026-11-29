@@ -676,5 +676,47 @@
     "dismiss": "Abaikan",
     "toast_saved": "Zona waktu router diatur ke {{zone}}.",
     "toast_failed": "Tidak dapat mengubah zona waktu."
+  },
+  "disclosure": {
+    "more": "Selengkapnya",
+    "less": "Lebih sedikit"
+  },
+  "trend": {
+    "better": "Membaik",
+    "worse": "Memburuk",
+    "same": "Stabil",
+    "tip": "15 menit terakhir vs 45 menit sebelumnya: {{delta}} {{unit}}"
+  },
+  "glance": {
+    "aria": "Ringkasan koneksi",
+    "network": "Jaringan",
+    "speed": "Kecepatan",
+    "signal": "Sinyal",
+    "latency": "Latensi"
+  },
+  "customize": {
+    "button": "Sesuaikan",
+    "title": "Sesuaikan dasbor",
+    "description": "Pilih kartu yang tampil dan urutannya. Disimpan hanya di browser ini.",
+    "reset": "Atur ulang ke default",
+    "done": "Selesai",
+    "toast_reset": "Tata letak dasbor diatur ulang.",
+    "move_up": "Naikkan {{name}}",
+    "move_down": "Turunkan {{name}}",
+    "show": "Tampilkan {{name}}",
+    "hide": "Sembunyikan {{name}}",
+    "moved": "{{name}} dipindah ke posisi {{position}} dari {{total}}",
+    "cards": {
+      "network": "Status jaringan",
+      "signal": "Sinyal (4G dan 5G)",
+      "device-info": "Informasi perangkat",
+      "carrier-aggregation": "Agregasi carrier",
+      "limiting-speed": "Apa yang membatasi kecepatan",
+      "device-metrics": "Perangkat dan kecepatan",
+      "connection-quality": "Kualitas koneksi",
+      "recent-activities": "Aktivitas terkini",
+      "services": "Layanan",
+      "signal-history": "Monitor kualitas sinyal"
+    }
   }
 }

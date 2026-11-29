@@ -56,3 +56,38 @@ export const USAGE_DIALOG = {
   /** Billing months shown in the monthly view. */
   MONTHS: 12,
 } as const;
+
+/** The Customize dialog: one row per card. */
+export const CUSTOMIZE = {
+  CONTENT: "max-h-[90vh] gap-5 overflow-y-auto rounded-card p-5 sm:max-w-md sm:p-6",
+  LIST: "flex flex-col gap-1.5",
+  /** A card's row: name left, controls right, 44px tall on every pointer. */
+  ROW: "flex min-h-11 items-center gap-2 rounded-pill bg-surface-container py-1 pr-1.5 pl-4",
+  NAME: "min-w-0 grow truncate text-[13px]/5 font-semibold",
+} as const;
+
+/**
+ * The phone glance: the four numbers a narrow page leads with. A container
+ * query on the page (`@4xl/main`) hides it where the full hero fits, so it adds
+ * nothing to a desktop layout; the cells are one flat grid, no inner containers.
+ */
+export const GLANCE = {
+  CARD: "@container/card gap-0 rounded-card border-0 px-5 py-5 shadow-[var(--shadow-whisper)] @4xl/main:hidden",
+  GRID: "grid grid-cols-2 gap-x-5 gap-y-5 @lg/card:grid-cols-4",
+  CELL: "flex min-w-0 flex-col gap-1.5",
+  LABEL:
+    "flex min-w-0 items-center gap-1.5 truncate text-[11px] leading-tight font-semibold tracking-[0.02em] text-on-surface-variant",
+  /** Same figure voice as `FIGURE.VALUE`, minus the ink (quality sets it). */
+  VALUE:
+    "flex items-baseline gap-1 whitespace-nowrap text-[22px] leading-none font-semibold tracking-[-0.01em] tabular-nums",
+  SUB: "min-w-0 truncate text-xs text-on-surface-variant",
+  /** One cell's figure row is this tall, loading or loaded. */
+  VALUE_H: "h-[22px]",
+} as const;
+
+/** The Customize row's trio column count per run length (a run is 1-3 cards). */
+export const TRIO_BAND = {
+  1: "col-span-full grid grid-cols-1 gap-4",
+  2: "col-span-full grid grid-cols-1 @3xl/main:grid-cols-2 gap-4",
+  3: "col-span-full grid grid-cols-1 @3xl/main:grid-cols-2 @5xl/main:grid-cols-3 grid-flow-row gap-4",
+} as const;

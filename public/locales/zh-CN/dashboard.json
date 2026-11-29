@@ -676,5 +676,47 @@
     "dismiss": "忽略",
     "toast_saved": "路由器时区已设置为 {{zone}}。",
     "toast_failed": "无法更改时区。"
+  },
+  "disclosure": {
+    "more": "更多",
+    "less": "收起"
+  },
+  "trend": {
+    "better": "在改善",
+    "worse": "在变差",
+    "same": "保持稳定",
+    "tip": "最近 15 分钟 vs 之前 45 分钟：{{delta}} {{unit}}"
+  },
+  "glance": {
+    "aria": "连接概览",
+    "network": "网络",
+    "speed": "速度",
+    "signal": "信号",
+    "latency": "延迟"
+  },
+  "customize": {
+    "button": "自定义",
+    "title": "自定义仪表板",
+    "description": "选择显示哪些卡片及其顺序，仅保存在此浏览器中。",
+    "reset": "恢复默认",
+    "done": "完成",
+    "toast_reset": "仪表板布局已恢复默认。",
+    "move_up": "上移{{name}}",
+    "move_down": "下移{{name}}",
+    "show": "显示{{name}}",
+    "hide": "隐藏{{name}}",
+    "moved": "{{name}}已移至第 {{position}} 位，共 {{total}} 个",
+    "cards": {
+      "network": "网络状态",
+      "signal": "信号（4G 与 5G）",
+      "device-info": "设备信息",
+      "carrier-aggregation": "载波聚合",
+      "limiting-speed": "限制速度的因素",
+      "device-metrics": "设备与速度",
+      "connection-quality": "连接质量",
+      "recent-activities": "最近活动",
+      "services": "服务",
+      "signal-history": "信号质量监控"
+    }
   }
 }

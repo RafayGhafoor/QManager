@@ -9,13 +9,23 @@ import { Banner } from "@/components/ui/banner";
 import { useModemStatus } from "@/hooks/use-modem-status";
 import { useRadioDetails } from "@/hooks/use-radio-details";
 import { useConnectionStatus } from "@/lib/reboot/connection";
+import { useDashboardLayout } from "@/hooks/use-dashboard-layout";
+import { useDashboardTrends } from "@/hooks/use-dashboard-trends";
+import {
+  groupBands,
+  visibleOrder,
+  type DashboardCardId,
+} from "@/lib/dashboard-layout";
 import { BAND, PAGE_GRID } from "./shapes";
+import { TRIO_BAND } from "./shapes-v4";
+import { CustomizeDialog } from "./customize-dialog";
+import { GlanceStrip } from "./glance-strip";
 import { DashboardPageHeader } from "./page-header";
 import { DashboardStatusRail } from "./status-rail";
 import NetworkStatusComponent from "./network-status";
 import DeviceStatus from "./device-status";
 import { SignalStatusCard } from "./signal-status-card";
-import { buildSignalRows, useLiveLteOverlay } from "./signal-rows";
+import { buildSignalRows, useLiveLteOverlay, withTrends } from "./signal-rows";
 import CarrierAggregationComponent from "./carrier-aggregation";
 import { SignalHistoryComponent } from "./signal-history";
 import RecentActivitiesComponent from "./recent-activities";
@@ -35,9 +45,17 @@ const HomeComponent = () => {
   const { data, isLoading, isStale, receivedAtMs, error } = useModemStatus({
     pollInterval,
   });
+  // Which cards show, and in what order: a per-browser preference. A hidden card
+  // is not mounted, so it reads nothing; the hooks that serve one card's data
+  // below are gated on that card being on the page too.
+  const { layout } = useDashboardLayout();
+  const shown = visibleOrder(layout);
+  const has = (id: DashboardCardId) => shown.includes(id);
   // Timing advance is off the poller on this backend: fetch it on demand while
   // the page is mounted (the hook stops on unmount). Ledger U4.10 deviation.
-  const { lteTa: liveLteTa, nrTa: liveNrTa } = useRadioDetails();
+  const { lteTa: liveLteTa, nrTa: liveNrTa } = useRadioDetails({
+    enabled: has("device-metrics"),
+  });
   // Once a sustained outage escalates to "reconnecting", the global banner in
   // app-layout owns the outage; suppress this page-level one so they don't stack.
   const { reconnecting } = useConnectionStatus();
@@ -57,26 +75,157 @@ const HomeComponent = () => {
   // sample is on the same cell; otherwise the 2 s snapshot stands.
   const liveLte = useLiveLteOverlay(
     data?.lte ?? null,
-    !isLoading && !!data?.lte && networkType !== "5G-SA",
+    has("signal") && !isLoading && !!data?.lte && networkType !== "5G-SA",
   );
   const carrierComponents = data?.network?.carrier_components ?? [];
+
+  // 15 min against the 45 before, for the arrows beside RSRP, SINR and latency.
+  // The phone glance reads the same trends, so it asks for them on a narrow page
+  // even when the cards that also carry them are hidden.
+  const trends = useDashboardTrends({
+    signal: true,
+    latency: true,
+    lteArfcn: data?.lte?.earfcn ?? null,
+    nrArfcn: data?.nr?.arfcn ?? null,
+  });
+
+  const modemReachable = data?.modem_reachable ?? false;
+
+  // One block per card id. Each is the cascade child (or children) the card was
+  // before this layer existed; the band that carries it is chosen below from the
+  // saved order. `data-card-id` is the card's stable address.
+  const blocks: Record<DashboardCardId, React.ReactNode> = {
+    network: (
+      <motion.div variants={staggerItem} data-card-id="network">
+        <NetworkStatusComponent
+          data={data?.network ?? null}
+          modemReachable={modemReachable}
+          isLoading={isLoading}
+        />
+      </motion.div>
+    ),
+
+    signal: (
+      <motion.div
+        className={BAND.CARRIERS}
+        variants={staggerContainer}
+        data-card-id="signal"
+      >
+        {/* LTE PCC: shown in LTE and NSA modes; spans the row when it is the
+            only carrier card (LTE-only, i.e. no NR leg beside it). */}
+        {networkType !== "5G-SA" && (
+          <motion.div
+            variants={staggerItem}
+            className={cn(
+              BAND.STRETCH,
+              networkType === "LTE" && "@3xl/main:col-span-2",
+            )}
+          >
+            <SignalStatusCard
+              family="lte"
+              isLoading={isLoading}
+              {...withTrends(
+                buildSignalRows("lte", data?.lte ?? null, t, liveLte),
+                trends.lte,
+              )}
+            />
+          </motion.div>
+        )}
+
+        {/* NR PCC: shown in SA and NSA modes; spans the row when it is the only
+            carrier card (5G-SA, i.e. no LTE leg beside it). */}
+        {networkType !== "LTE" && (
+          <motion.div
+            variants={staggerItem}
+            className={cn(
+              BAND.STRETCH,
+              networkType === "5G-SA" && "@3xl/main:col-span-2",
+            )}
+          >
+            <SignalStatusCard
+              family="nr"
+              isLoading={isLoading}
+              {...withTrends(buildSignalRows("nr", data?.nr ?? null, t), trends.nr)}
+            />
+          </motion.div>
+        )}
+      </motion.div>
+    ),
+
+    "device-info": (
+      <DeviceStatus
+        data={data?.device ?? null}
+        isLoading={isLoading}
+        modemReachable={modemReachable}
+      />
+    ),
+
+    // Carrier Aggregation is full width because the proportional chain is the
+    // point, and a chain squeezed into a 3/5 column stops being readable at the
+    // narrow end.
+    "carrier-aggregation": (
+      <CarrierAggregationComponent
+        carriers={carrierComponents}
+        networkType={networkType}
+        isLoading={isLoading}
+        isStale={isStale}
+        receivedAtMs={receivedAtMs}
+      />
+    ),
+
+    "limiting-speed": (
+      <LimitingSpeedCard
+        status={data}
+        isLoading={isLoading}
+        modemReachable={modemReachable}
+      />
+    ),
+
+    "device-metrics": (
+      <DeviceMetricsComponent
+        deviceData={data?.device ?? null}
+        lteData={data?.lte ?? null}
+        nrData={data?.nr ?? null}
+        isLoading={isLoading}
+        modemReachable={modemReachable}
+        liveLteTa={liveLteTa}
+        liveNrTa={liveNrTa}
+      />
+    ),
+
+    "connection-quality": (
+      <ConnectionQualityComponent
+        connectivity={data?.connectivity ?? null}
+        isLoading={isLoading}
+        modemReachable={modemReachable}
+        latencyTrend={trends.latency}
+      />
+    ),
+
+    "recent-activities": <RecentActivitiesComponent />,
+
+    // `empty:hidden` on the cell: the strip renders nothing when the endpoint is
+    // unavailable, and an empty grid cell would still pay a 24px gap.
+    services: <ServicesStrip />,
+
+    "signal-history": <SignalHistoryComponent />,
+  };
+
+  const bands = groupBands(shown);
 
   return (
     // ONE cascade owns the page.
     //
-    // This was five independent containers — the hero column, Device
-    // Information, Carrier Aggregation, the three-card row and Signal History —
-    // each declaring its own initial/animate and so each starting its own clock
-    // on mount. Five clocks that begin together are not one choreography; they
-    // are five cards arriving at once in three different rhythms, and the
-    // symptom was a full-width card popping in fully formed beside neighbours
-    // that were still rising.
+    // This was five independent containers, each declaring its own
+    // initial/animate and so each starting its own clock on mount. Five clocks
+    // that begin together are not one choreography; they are five cards arriving
+    // at once in three different rhythms.
     //
-    // Now: one container, five direct children, 120ms apart. The tail lands at
-    // 4 x 120 = 480ms, well inside the poller's measured ~3.7-4.0s cycle, so the
-    // entrance is finished long before the first data swap can compete with it.
-    // Every nested container below keeps its `variants` and declares NO
-    // initial/animate of its own — that is what keeps it on this clock.
+    // Now: one container, each band a direct child, 120ms apart. The tail lands
+    // well inside the poller's measured ~3.7-4.0s cycle, so the entrance is
+    // finished long before the first data swap can compete with it. Every nested
+    // container below keeps its `variants` and declares NO initial/animate of its
+    // own — that is what keeps it on this clock.
     <motion.div
       className={PAGE_GRID}
       variants={staggerContainer}
@@ -93,25 +242,22 @@ const HomeComponent = () => {
         />
       )}
 
-      {/* Beat 1 — the page heading, and the Radio / Internet / Stale rail that
-          now rides in its slot.
-
-          The rail is built HERE rather than inside a card because the three
-          chips answer "is the whole thing up?", which is a question about the
-          route. Every input they need was already in this component — it hands
-          the same four values down to the hero — so moving them up re-fetches
-          nothing. */}
+      {/* Beat 1 — the page heading, the Radio / Internet / Stale rail that rides
+          in its slot, and the Customize control. The rail is built HERE rather
+          than inside a card because the three chips answer "is the whole thing
+          up?", which is a question about the route. */}
       <motion.div className={BAND.FULL} variants={staggerItem}>
         <DashboardPageHeader
           rail={
             <DashboardStatusRail
               data={data?.network ?? null}
               connectivity={data?.connectivity ?? null}
-              modemReachable={data?.modem_reachable ?? false}
+              modemReachable={modemReachable}
               isLoading={isLoading}
               isStale={isStale}
             />
           }
+          actions={<CustomizeDialog />}
         />
       </motion.div>
 
@@ -121,141 +267,104 @@ const HomeComponent = () => {
       <StorageNotice className={BAND.FULL} />
       <TimezoneBanner className={BAND.FULL} />
 
-      {/* Beat 2 — the hero band. A nested grid with the SAME five columns and
-          gutter as the page grid, so folding the two columns into one cascade
-          child changes the tree without changing a resolved column width. */}
-      <motion.div className={BAND.TOP} variants={staggerContainer}>
-        <motion.div className={BAND.HERO_COL} variants={staggerContainer}>
-          <motion.div variants={staggerItem}>
-            <NetworkStatusComponent
-              data={data?.network ?? null}
-              modemReachable={data?.modem_reachable ?? false}
-              isLoading={isLoading}
-            />
-          </motion.div>
+      {/* The phone glance: network, live speed, RSRP / SINR and latency, ahead of
+          everything else on a narrow container; absent on a wide one. */}
+      <GlanceStrip
+        data={data}
+        isLoading={isLoading}
+        isStale={isStale}
+        modemReachable={modemReachable}
+        trends={trends}
+      />
 
-          <motion.div className={BAND.CARRIERS} variants={staggerContainer}>
-            {/* LTE PCC — shown in LTE and NSA modes; spans the row when it is the
-                only carrier card (LTE-only, i.e. no NR leg beside it). */}
-            {networkType !== "5G-SA" && (
+      {bands.map((band) => {
+        switch (band.kind) {
+          case "hero": {
+            const side = band.ids.includes("device-info");
+            const main = band.ids.filter((id) => id !== "device-info");
+            const sideFirst =
+              side && main.length > 0 && band.ids.indexOf("device-info") < band.ids.indexOf(main[0]);
+            return (
+              // A nested grid with the SAME five columns and gutter as the page
+              // grid. Left column: network, then the carrier pair; right column:
+              // Device Information. With a column absent the other takes the row.
               <motion.div
-                variants={staggerItem}
-                className={cn(
-                  BAND.STRETCH,
-                  networkType === "LTE" && "@3xl/main:col-span-2",
-                )}
+                key={band.ids.join("+")}
+                className={BAND.TOP}
+                variants={staggerContainer}
               >
-                <SignalStatusCard
-                  family="lte"
-                  isLoading={isLoading}
-                  {...buildSignalRows("lte", data?.lte ?? null, t, liveLte)}
-                />
+                {main.length > 0 ? (
+                  <motion.div
+                    className={cn(
+                      BAND.HERO_COL,
+                      !side && "@4xl/main:col-span-5",
+                      main.length === 1 && "@4xl/main:grid-rows-1",
+                    )}
+                    variants={staggerContainer}
+                  >
+                    {main.map((id) => (
+                      <React.Fragment key={id}>{blocks[id]}</React.Fragment>
+                    ))}
+                  </motion.div>
+                ) : null}
+                {side ? (
+                  <motion.div
+                    className={cn(
+                      BAND.SIDE_COL,
+                      main.length === 0 && "@4xl/main:col-span-5",
+                      sideFirst && "order-first",
+                    )}
+                    variants={staggerItem}
+                    data-card-id="device-info"
+                  >
+                    {blocks["device-info"]}
+                  </motion.div>
+                ) : null}
               </motion.div>
-            )}
+            );
+          }
 
-            {/* NR PCC — shown in SA and NSA modes; spans the row when it is the
-                only carrier card (5G-SA, i.e. no LTE leg beside it). */}
-            {networkType !== "LTE" && (
+          case "trio": {
+            const n = Math.min(band.ids.length, 3) as 1 | 2 | 3;
+            return (
               <motion.div
-                variants={staggerItem}
-                className={cn(
-                  BAND.STRETCH,
-                  networkType === "5G-SA" && "@3xl/main:col-span-2",
-                )}
+                key={band.ids.join("+")}
+                className={TRIO_BAND[n]}
+                variants={staggerContainer}
               >
-                <SignalStatusCard
-                  family="nr"
-                  isLoading={isLoading}
-                  {...buildSignalRows("nr", data?.nr ?? null, t)}
-                />
+                {band.ids.map((id) => (
+                  <motion.div
+                    key={id}
+                    variants={staggerItem}
+                    className={BAND.STRETCH}
+                    data-card-id={id}
+                  >
+                    {blocks[id]}
+                  </motion.div>
+                ))}
               </motion.div>
-            )}
-          </motion.div>
-        </motion.div>
+            );
+          }
 
-        {/* Device Information heads the right column, on the same beat as the
-            hero heading the left one. */}
-        <motion.div className={BAND.SIDE_COL} variants={staggerItem}>
-          <DeviceStatus
-            data={data?.device ?? null}
-            isLoading={isLoading}
-            modemReachable={data?.modem_reachable ?? false}
-          />
-        </motion.div>
-      </motion.div>
-
-      {/* Beat 3 — Carrier Aggregation, full width because the proportional
-          chain is the point, and a chain squeezed into a 3/5 column stops being
-          readable at the narrow end. */}
-      <motion.div className={BAND.FULL} variants={staggerContainer}>
-        <motion.div variants={staggerItem}>
-          <CarrierAggregationComponent
-            carriers={carrierComponents}
-            networkType={networkType}
-            isLoading={isLoading}
-            isStale={isStale}
-            receivedAtMs={receivedAtMs}
-          />
-        </motion.div>
-      </motion.div>
-
-      {/* Beat 3b — what is limiting speed. A self-contained card with a stable
-          id (`data-card-id`), so a later hide/reorder layer can address it
-          without reaching into the card. */}
-      <motion.div
-        className={BAND.FULL}
-        variants={staggerItem}
-        data-card-id="limiting-speed"
-      >
-        <LimitingSpeedCard
-          status={data}
-          isLoading={isLoading}
-          modemReachable={data?.modem_reachable ?? false}
-        />
-      </motion.div>
-
-      {/* Beat 4 — the three cards that share one shell. */}
-      <motion.div className={BAND.TRIO} variants={staggerContainer}>
-        <motion.div variants={staggerItem} className={BAND.STRETCH}>
-          <DeviceMetricsComponent
-            deviceData={data?.device ?? null}
-            lteData={data?.lte ?? null}
-            nrData={data?.nr ?? null}
-            isLoading={isLoading}
-            modemReachable={data?.modem_reachable ?? false}
-            liveLteTa={liveLteTa}
-            liveNrTa={liveNrTa}
-          />
-        </motion.div>
-        <motion.div variants={staggerItem} className={BAND.STRETCH}>
-          <ConnectionQualityComponent
-            connectivity={data?.connectivity ?? null}
-            isLoading={isLoading}
-            modemReachable={data?.modem_reachable ?? false}
-          />
-        </motion.div>
-        <motion.div variants={staggerItem} className={BAND.STRETCH}>
-          <RecentActivitiesComponent />
-        </motion.div>
-      </motion.div>
-
-      {/* Services strip. `empty:hidden` because the strip renders nothing when
-          the endpoint is unavailable, and an empty grid cell would still pay a
-          24px gap. */}
-      <motion.div
-        className={cn(BAND.FULL, "empty:hidden")}
-        variants={staggerItem}
-        data-card-id="services"
-      >
-        <ServicesStrip />
-      </motion.div>
-
-      {/* Beat 5 — Signal History gets the cascade's last beat, which is now an
-          actual beat of one cascade rather than a fifth clock pretending to be
-          one. No hardcoded offset: the 120ms step is the offset. */}
-      <motion.div className={BAND.FULL} variants={staggerItem}>
-        <SignalHistoryComponent />
-      </motion.div>
+          default: {
+            const id = band.ids[0];
+            return (
+              <motion.div
+                key={id}
+                className={cn(BAND.FULL, id === "services" && "empty:hidden")}
+                variants={id === "carrier-aggregation" ? staggerContainer : staggerItem}
+                data-card-id={id}
+              >
+                {id === "carrier-aggregation" ? (
+                  <motion.div variants={staggerItem}>{blocks[id]}</motion.div>
+                ) : (
+                  blocks[id]
+                )}
+              </motion.div>
+            );
+          }
+        }
+      })}
     </motion.div>
   );
 };

@@ -676,5 +676,47 @@
     "dismiss": "忽略",
     "toast_saved": "路由器時區已設定為 {{zone}}。",
     "toast_failed": "無法變更時區。"
+  },
+  "disclosure": {
+    "more": "更多",
+    "less": "收合"
+  },
+  "trend": {
+    "better": "在改善",
+    "worse": "在變差",
+    "same": "保持穩定",
+    "tip": "最近 15 分鐘 vs 之前 45 分鐘：{{delta}} {{unit}}"
+  },
+  "glance": {
+    "aria": "連線概覽",
+    "network": "網路",
+    "speed": "速度",
+    "signal": "訊號",
+    "latency": "延遲"
+  },
+  "customize": {
+    "button": "自訂",
+    "title": "自訂儀表板",
+    "description": "選擇顯示哪些卡片及其順序，僅儲存在此瀏覽器中。",
+    "reset": "恢復預設",
+    "done": "完成",
+    "toast_reset": "儀表板版面已恢復預設。",
+    "move_up": "上移{{name}}",
+    "move_down": "下移{{name}}",
+    "show": "顯示{{name}}",
+    "hide": "隱藏{{name}}",
+    "moved": "{{name}}已移至第 {{position}} 位，共 {{total}} 個",
+    "cards": {
+      "network": "網路狀態",
+      "signal": "訊號（4G 與 5G）",
+      "device-info": "裝置資訊",
+      "carrier-aggregation": "載波聚合",
+      "limiting-speed": "限制速度的因素",
+      "device-metrics": "裝置與速度",
+      "connection-quality": "連線質量",
+      "recent-activities": "最近活動",
+      "services": "服務",
+      "signal-history": "訊號質量監控"
+    }
   }
 }

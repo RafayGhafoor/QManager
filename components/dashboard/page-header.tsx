@@ -33,9 +33,11 @@ import { HEADER } from "./shapes";
 export interface DashboardPageHeaderProps {
   /** Status chips, right-aligned on a wide container. */
   rail?: React.ReactNode;
+  /** Page-level controls (Customize), after the rail on the same row. */
+  actions?: React.ReactNode;
 }
 
-export function DashboardPageHeader({ rail }: DashboardPageHeaderProps) {
+export function DashboardPageHeader({ rail, actions }: DashboardPageHeaderProps) {
   const { t } = useTranslation("dashboard");
 
   return (
@@ -48,7 +50,12 @@ export function DashboardPageHeader({ rail }: DashboardPageHeaderProps) {
         <p className={HEADER.DESC}>{t("page.description")}</p>
       </div>
 
-      {rail ? <div className={HEADER.RAIL}>{rail}</div> : null}
+      {rail || actions ? (
+        <div className={HEADER.RAIL}>
+          {rail}
+          {actions}
+        </div>
+      ) : null}
     </div>
   );
 }
