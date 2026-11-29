@@ -44,6 +44,83 @@ export interface ModemStatus {
    * `undefined` rather than assuming a card is present).
    */
   sim?: SimBlock;
+  /**
+   * Live WAN rate of the default-route interface (optional: older pollers do
+   * not emit it).
+   */
+  traffic?: TrafficStatus;
+  /**
+   * Latest L1 sample (MCS, rank, CQI, PRB, modem rate). Optional like
+   * `traffic`; `enabled` is false and every field null unless the unit has the
+   * L1 sampler switched on.
+   */
+  l1?: L1Status;
+  /** Configured cell lock, read about once a minute. Optional like `traffic`. */
+  cell_lock?: CellLockStatus;
+}
+
+/**
+ * `status.json` `traffic`. Rates are integer bits per second of the
+ * default-route interface only; null while unknown (first cycle, interface
+ * change, counter restart, no WAN route).
+ */
+export interface TrafficStatus {
+  /** Default-route interface, null when there is no WAN route. */
+  iface: string | null;
+  /** Download, bits per second. */
+  rx_bps: number | null;
+  /** Upload, bits per second. */
+  tx_bps: number | null;
+  /** Seconds the rate was measured over (one decimal). */
+  interval_s: number | null;
+  /** Unix epoch of the sample. */
+  ts: number | null;
+}
+
+/** `status.json` `l1`: the sampler's latest answered exchange. */
+export interface L1Status {
+  /** The L1 sampler is switched on for this unit; false = everything else null. */
+  enabled: boolean;
+  /** Seconds since the last answered exchange; null before the first. */
+  age_s: number | null;
+  lte: {
+    mcs: number | null;
+    ri: number | null;
+    cqi: number | null;
+    ul_mcs: number | null;
+  };
+  nr: {
+    mcs: number | null;
+    ri: number | null;
+    cqi: number | null;
+    ul_mcs: number | null;
+    /** NR uplink transmit power, dBm. */
+    tx_power: number | null;
+  };
+  prb: {
+    /** PRBs in use: mean of the current minute, else the last reading. */
+    mean: number | null;
+    max: number | null;
+    /** PRBs in the carrier the reading came from; null until known. */
+    n_rb: number | null;
+    /** Which carrier the PRB counts belong to. */
+    src: "nr" | "lte" | null;
+  };
+  /** The modem's own downlink rate, bits per second. */
+  modem_dl_bps: number | null;
+  /** The modem's own uplink rate, bits per second. */
+  modem_ul_bps: number | null;
+}
+
+/**
+ * `status.json` `cell_lock`. true = a lock is configured, false = none, null =
+ * not read yet or the modem did not answer. A fact, never a control.
+ */
+export interface CellLockStatus {
+  lte: boolean | null;
+  nr: boolean | null;
+  /** Seconds since the last answered read; null before the first. */
+  age_s: number | null;
 }
 
 /** SIM readiness block published by the poller from AT+CPIN?. */
