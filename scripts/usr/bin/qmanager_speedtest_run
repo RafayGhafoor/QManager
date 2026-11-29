@@ -1,0 +1,78 @@
+#!/bin/sh
+# =============================================================================
+# qmanager_speedtest_run — supervisor for ONE Ookla speed test
+# =============================================================================
+# Spawned detached by st_start (speedtest_lib.sh), which records this process's
+# pid in the run dir. It:
+#   1. launches the Ookla CLI with NDJSON progress into the run dir,
+#   2. starts a watchdog (150 s ceiling / 45 s without new output -> kill, record
+#      `timeout`),
+#   3. waits for Ookla, then finalizes under the run lock: result.json, the
+#      archive row (/usrdata/qmanager/speedtest_history.jsonl), or failed.json.
+# Finalizing here (not in the status poll) is what lets a SCHEDULED test, which
+# has no browser polling it, still be archived.
+#
+# Install location: /usr/bin/qmanager_speedtest_run
+# =============================================================================
+
+# The Ookla binary (C++) crashes with "basic_string::_M_construct null not valid"
+# when env vars it expects are NULL; uhttpd/cron strip nearly all of them.
+[ -f /etc/profile ] && . /etc/profile
+export HOME="${HOME:-/root}"
+export USER="${USER:-root}"
+export LOGNAME="${LOGNAME:-root}"
+export TMPDIR="${TMPDIR:-/tmp}"
+export LANG="${LANG:-C}"
+export LC_ALL="${LC_ALL:-C}"
+export TERM="${TERM:-xterm}"
+export HOSTNAME="${HOSTNAME:-$(cat /proc/sys/kernel/hostname 2>/dev/null || echo localhost)}"
+export PATH="/usr/sbin:/usr/bin:/sbin:/bin:${PATH}"
+
+[ -f /usr/lib/qmanager/qlog.sh ] && . /usr/lib/qmanager/qlog.sh
+command -v qlog_init >/dev/null 2>&1 && qlog_init "speedtest_run"
+if [ -f /usr/lib/qmanager/speedtest_lib.sh ]; then
+    . /usr/lib/qmanager/speedtest_lib.sh
+else
+    exit 1
+fi
+
+st_dir || exit 1
+st_meta_load
+
+_child=""
+# TERM/INT/HUP (a start giving up, an uninstall): stop Ookla, then fall through
+# to the normal finalize so the run is recorded as stopped.
+_on_term() {
+    : > "$ST_CANCEL"
+    [ -n "$_child" ] && kill -TERM "$_child" 2>/dev/null
+}
+trap _on_term TERM INT HUP
+
+SPEEDTEST_BIN=$(command -v speedtest)
+if [ -z "$SPEEDTEST_BIN" ]; then
+    printf 'speedtest binary not found\n' > "$ST_ERR"
+    st_finalize_run
+    exit 1
+fi
+
+set -- --accept-license --accept-gdpr -f json -p yes --progress-update-interval=250
+[ -n "$ST_META_SERVER" ] && set -- "$@" -s "$ST_META_SERVER"
+
+"$SPEEDTEST_BIN" "$@" </dev/null >"$ST_OUT" 2>"$ST_ERR" &
+_child=$!
+printf '%s\n' "$_child" > "$ST_CHILD"
+[ -f "$ST_CANCEL" ] && kill -TERM "$_child" 2>/dev/null
+: > "$ST_READY"
+
+( st_watchdog "$_child" ) &
+_wd=$!
+
+wait "$_child"
+# A trapped signal interrupts the first wait while Ookla may still be exiting.
+wait "$_child" 2>/dev/null
+
+kill "$_wd" 2>/dev/null
+wait "$_wd" 2>/dev/null
+
+st_finalize_run
+exit 0

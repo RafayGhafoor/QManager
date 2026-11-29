@@ -1,0 +1,7 @@
+#!/usr/bin/env python3
+# Test shim for BusyBox `flock -x -n <fd>`: locks the inherited descriptor.
+import fcntl, sys
+try:
+    fcntl.flock(int(sys.argv[-1]), fcntl.LOCK_EX | fcntl.LOCK_NB)
+except (OSError, ValueError):
+    sys.exit(1)

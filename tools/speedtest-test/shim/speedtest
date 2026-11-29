@@ -1,0 +1,56 @@
+#!/bin/sh
+# Fake Ookla CLI. FAKE_ST_MODE: normal | hang | hang-immune | stall | stream | error | crash
+# FAKE_ST_DELAY: seconds between lines (default 0.05).
+d="${FAKE_ST_DELAY:-0.05}"
+TS="2026-11-29T10:00:00Z"
+case " $* " in
+    *" --servers "*)
+        printf '{"type":"serverList","timestamp":"%s","servers":[{"id":1,"host":"h","port":8080,"name":"Srv","location":"City","country":"PK"}]}\n' "$TS"
+        exit 0
+        ;;
+esac
+# record the argv so a test can see -s <id>
+[ -n "$FAKE_ST_ARGV" ] && printf '%s\n' "$*" > "$FAKE_ST_ARGV"
+IFACE='{"internalIp":"10.0.0.2","name":"eth0","macAddr":"00:00:00:00:00:00","isVpn":false,"externalIp":"1.2.3.4"}'
+SRV='{"id":1,"host":"h","port":8080,"name":"Srv","location":"City","country":"PK","ip":"1.1.1.1"}'
+case "${FAKE_ST_MODE:-normal}" in
+    crash) exit 3 ;;
+    error)
+        printf '{"type":"testStart","timestamp":"%s","isp":"X","interface":%s,"server":%s}\n' "$TS" "$IFACE" "$SRV"
+        printf '{"type":"log","timestamp":"%s","message":"Cannot open socket","level":"error"}\n' "$TS" >&2
+        exit 1
+        ;;
+    hang)
+        printf '{"type":"testStart","timestamp":"%s","isp":"X","interface":%s,"server":%s}\n' "$TS" "$IFACE" "$SRV"
+        exec sleep 600
+        ;;
+    hang-immune)
+        trap '' TERM
+        printf '{"type":"testStart","timestamp":"%s","isp":"X","interface":%s,"server":%s}\n' "$TS" "$IFACE" "$SRV"
+        while :; do sleep 1; done
+        ;;
+    stream)
+        printf '{"type":"testStart","timestamp":"%s","isp":"X","interface":%s,"server":%s}\n' "$TS" "$IFACE" "$SRV"
+        while :; do
+            printf '{"type":"download","timestamp":"%s","download":{"bandwidth":1000,"bytes":1,"elapsed":1,"progress":0.1}}\n' "$TS"
+            sleep 0.5
+        done
+        ;;
+esac
+printf '{"type":"testStart","timestamp":"%s","isp":"X","interface":%s,"server":%s}\n' "$TS" "$IFACE" "$SRV"
+for p in 0.3 0.6 1.0; do
+    printf '{"type":"ping","timestamp":"%s","ping":{"jitter":1.2,"latency":20.5,"progress":%s}}\n' "$TS" "$p"
+    sleep "$d"
+done
+printf '{"type":"log","timestamp":"%s","message":"noise","level":"info"}\n' "$TS"
+for p in 0.2 0.5 1.0; do
+    printf '{"type":"download","timestamp":"%s","download":{"bandwidth":12500000,"bytes":1000,"elapsed":100,"progress":%s}}\n' "$TS" "$p"
+    sleep "$d"
+done
+[ "${FAKE_ST_MODE:-normal}" = "stall" ] && exec sleep 600
+for p in 0.2 0.5 1.0; do
+    printf '{"type":"upload","timestamp":"%s","upload":{"bandwidth":2500000,"bytes":500,"elapsed":100,"progress":%s}}\n' "$TS" "$p"
+    sleep "$d"
+done
+printf '{"type":"result","timestamp":"%s","ping":{"jitter":1.24,"latency":20.46,"low":19,"high":22},"download":{"bandwidth":12500000,"bytes":150000000,"elapsed":12000,"latency":{"iqm":30,"low":20,"high":40,"jitter":2}},"upload":{"bandwidth":2500000,"bytes":30000000,"elapsed":9000,"latency":{"iqm":40,"low":20,"high":60,"jitter":3}},"packetLoss":0,"isp":"X","interface":%s,"server":%s,"result":{"id":"abc","url":"","persisted":true}}\n' "$TS" "$IFACE" "$SRV"
+exit 0

@@ -1,0 +1,60 @@
+#!/bin/sh
+# =============================================================================
+# qmanager_speedtest_sched — hourly cron: start a scheduled speed test if due
+# =============================================================================
+# Cron entry (written by speedtest_history.sh when the schedule is turned on,
+# removed when it is turned off):
+#   17 * * * * /usr/bin/qmanager_speedtest_sched  # qmanager_speedtest_sched
+#
+# It runs every hour and DECIDES (st_sched_decide): the interval since the last
+# scheduled run, no test running, a WAN default route, no manual test in the last
+# 30 min. It starts nothing itself: the start path is st_start, the same one the
+# CGI uses. Guarded by the clock-step guard (schedule_guard.sh): no run on a
+# 1970 clock or before the boot has settled.
+#
+# UCI: quecmanager.speedtest.schedule_enabled / schedule_interval_h
+# Install location: /usr/bin/qmanager_speedtest_sched
+# =============================================================================
+
+[ -f /usr/lib/qmanager/qlog.sh ] && . /usr/lib/qmanager/qlog.sh
+if command -v qlog_init >/dev/null 2>&1; then
+    qlog_init "speedtest_sched"
+else
+    qlog_init() { :; }
+    qlog_info() { logger -t speedtest_sched "$1"; }
+    qlog_warn() { logger -t speedtest_sched "WARN: $1"; }
+fi
+
+if [ -f /usr/lib/qmanager/schedule_guard.sh ]; then
+    . /usr/lib/qmanager/schedule_guard.sh
+    if ! _qm_timer_fire_allowed ""; then
+        qlog_warn "Scheduled speedtest skipped: $QM_GUARD_REASON (clock-step guard)"
+        exit 0
+    fi
+else
+    qlog_warn "Scheduled speedtest skipped: schedule_guard.sh missing, failing closed"
+    exit 0
+fi
+
+if [ -f /usr/lib/qmanager/speedtest_lib.sh ]; then
+    . /usr/lib/qmanager/speedtest_lib.sh
+else
+    qlog_warn "Scheduled speedtest skipped: speedtest_lib.sh missing"
+    exit 0
+fi
+
+decision=$(st_sched_decide)
+case "$decision" in
+    run) ;;
+    *)
+        qlog_info "Scheduled speedtest: ${decision}"
+        exit 0
+        ;;
+esac
+
+out=$(st_start scheduled "")
+case "$out" in
+    "OK "*) qlog_info "Scheduled speedtest started (pid ${out#OK })" ;;
+    *) qlog_warn "Scheduled speedtest not started: ${out}" ;;
+esac
+exit 0

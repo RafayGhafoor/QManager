@@ -33,8 +33,15 @@ export LC_ALL="${LC_ALL:-C}"
 export TERM="${TERM:-xterm}"
 export PATH="/usr/sbin:/usr/bin:/sbin:/bin:${PATH}"
 
-# Run server list to temp file (takes 2-5 seconds)
-OUTFILE="/tmp/qmanager_speedtest_servers.json"
+# Run server list to a file in the root-only run dir (never a fixed /tmp name).
+if [ -f /usr/lib/qmanager/speedtest_lib.sh ]; then
+    . /usr/lib/qmanager/speedtest_lib.sh
+fi
+if ! command -v st_dir >/dev/null 2>&1 || ! st_dir; then
+    cgi_error "list_failed" "Cannot prepare speedtest"
+    exit 0
+fi
+OUTFILE="$ST_DIR/servers.$$.json"
 speedtest --servers --accept-license --accept-gdpr -f json > "$OUTFILE" 2>/dev/null
 
 if [ ! -s "$OUTFILE" ]; then
