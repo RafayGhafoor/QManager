@@ -552,7 +552,7 @@ Deliberately untouched by this pass, and not to be picked up incidentally:
 (`en`, `zh-CN`, `zh-TW`, `it`, `id`). The surface it replaced called `t()` **zero** times.
 
 Subtrees: `page`, `actions`, `band`, `card`, `delta`, `steps`, `notice`, `notes`, `preferences`,
-`versions`, `banner`, `states`, `managed`, `time`, `toast`.
+`versions`, `banner`, `space`, `states`, `managed`, `time`, `toast`.
 
 - **Relative ages are keyed, not concatenated.** `formatRelativeTime()` in `derive.ts` takes `t`
   as an argument and resolves `software_update.time.*`, with `_one` variants for the singular.
@@ -641,6 +641,12 @@ records force a decision for the new member).
 | `previous_install_failed`, `pending_version` | emitted by `update.sh` | emitted (B5.7), but held at `false` / `null` while a live updater owns the marker |
 | `reboot_ack` | the OTA worker waits for it | not used; the hand-off does not depend on it (B5.7 decision: skipped) |
 | Preference toggles | `Switch` rows, toast on every save | same; they apply immediately and are exempt from CardFoot. A failed save toasts the device's own reason when it gave one |
+
+## Free-space guard (dashboard v4, W4a)
+
+An install stages a second copy of the web tree beside the live one; on the 32 MB suncomm X75 overlay the transient peak was ~9 MB. So `qmanager_update`'s `preflight()` (every mode) refuses with **`ota_insufficient_space`** when free flash is under 10752 KB, before the watchdog is stopped or anything is downloaded; `install.sh` repeats the check (`--force-space` skips it). The threshold is UCI `quecmanager.update.min_free_kb` (clamped 2048..65536). Unreadable `df` fails open.
+
+On the page, `useStorage().install` (from `system/storage.sh`) drives a `degraded` `Banner` (`software_update.space.*`: free vs required in MB, no paths) and disables Download, Install and the version-install button while `install.ok === false` and the view can still offer an update (not `loading`, `unreachable`, `managed`, `installing`, `rebooting`). A run that fails anyway still surfaces `errors.ota_insufficient_space` through the normal failure path. Detail, harness and invariants: [`../features/services-health.md`](../features/services-health.md#update-free-space-guard).
 
 ## Download verification fails closed (B5.12)
 

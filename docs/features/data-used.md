@@ -13,7 +13,7 @@ The dashboard's Device & Speed card shows how much data the modem has moved (dow
 | RAM mirror | `/var/run/qmanager/data_used.json` (rewritten every sample) |
 | CGI | `network/data_used.sh` (GET). `network/data_used_reset.sh` no longer exists. |
 | Frontend | `hooks/use-data-used.ts` (10 s), `types/data-used.ts`, `components/dashboard/device-metrics.tsx` |
-| Unused by the UI | `hooks/use-storage.ts` and `system/storage.sh` remain in the tree but no component reads them since the Storage row left the card |
+| Storage CGI | `system/storage.sh` / `hooks/use-storage.ts`: the dashboard no longer shows Storage, but `storage.sh` now also returns `install:{free_kb,required_kb,ok}` (update headroom, `storage_lib.sh`) and Software Update reads it through `useStorage().install`; see [`services-health.md`](services-health.md#update-free-space-guard) |
 | Dev test | `tools/data-used-test/data-used-test.sh` (run on the device: `sh data-used-test.sh /path/to/data_used.sh`; 66 cases, fake sysfs and fake `qmi.env` in a scratch dir; passes under the device BusyBox) |
 
 ## Quick Reference

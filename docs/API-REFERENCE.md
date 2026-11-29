@@ -1438,6 +1438,22 @@ Device hardware and firmware information.
 
 System log output.
 
+### GET `/system/services.sh`
+
+Health of optional services that exist on this box. See [`docs/features/services-health.md`](features/services-health.md).
+
+**Response:** `{ "success": true, "services": [ { "id": "nanoproxy", "state": "ok", "detail": "18080" }, … ] }`. `id` is one of `nanoproxy`, `prx_tunnel`, `smartdns`, `video_optimizer`, `data_call`; only services whose init script/binary exists are listed (`data_call` always). `state` is `ok` (running and observed), `down`, `off` (switched off) or `unknown` (procfs unreadable). `detail` is a short word: port, host, interface, `no_cm`, `no_route`. POST returns `method_not_allowed`.
+
+### GET `/system/restarts.sh`
+
+Last restart and 7-day counts from `boot_log.jsonl`.
+
+**Response:** `{ "success": true, "last": { "boot_ts": 1795692860, "last_alive_ts": null, "down_sec": null, "cause": "unknown" } | null, "counts_7d": { "power_loss": 0, "restart": 1, "planned": 0, "unknown": 1 }, "uptime_s": 90000, "clock_ok": true }`. `cause` is `power_loss | restart | planned | unknown`. `clock_ok: false` means the wall clock is not trusted yet and the counts cover the last 50 rows instead of 7 days.
+
+### GET `/system/storage.sh`
+
+**Response:** `{ "success": true, "storage": { "mount": "/usrdata", "total_kb": N, "used_kb": N, "available_kb": N } | null, "install": { "free_kb": N | null, "required_kb": 10752, "ok": true } }`. `install.ok: false` means Software Update would refuse with `ota_insufficient_space` (required from UCI `quecmanager.update.min_free_kb`, default 10752, clamp 2048..65536); unknown free space reports `free_kb: null, ok: true`.
+
 ### GET/POST `/system/known_sims.sh`
 
 Read or manage the persistent known-SIMs set. The poller fires the "New SIM detected" banner when the inserted SIM's ICCID is **not** in this set. See [`docs/features/known-sims.md`](../features/known-sims.md) for full invariants.
