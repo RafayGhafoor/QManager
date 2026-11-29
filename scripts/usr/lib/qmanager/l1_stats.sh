@@ -38,6 +38,12 @@
 #   deep   : three back-to-back, only in the cycle a history row is due
 #
 # Accumulators are read once per row by l1_row_get and cleared by l1_accum_reset.
+#
+# LIVE VIEW (dashboard v4, status.json `l1`): every answered exchange also keeps
+# its parsed values as the "latest sample" (_L1_LV_*), which is NOT cleared when
+# a row is written (l1_accum_reset) - only on an identity change or when L1 is
+# off. l1_live_get turns them into the l1_* globals the poller composes. No AT
+# read is added: this only remembers what the sampler already asked.
 # =============================================================================
 
 [ -n "${_L1_STATS_LOADED:-}" ] && return 0
@@ -75,8 +81,16 @@ _L1_NCQI_S=0; _L1_NCQI_N=0
 _L1_PRB_S=0; _L1_PRB_N=0; _L1_PRB_MAX=""
 _L1_PRB_SRC=""             # RAT the accumulated PRB readings came from: N (nr5g_csi_ext) / L (lte_csi_ext)
 _L1_DL_S=0; _L1_UL_S=0; _L1_BPS_N=0
+# latest answered exchange (live view); _L1_LV_MONO = uptime s of it, "" = never
+_L1_LV_MONO=""
+_L1_LV_LMCS=""; _L1_LV_LRI=""; _L1_LV_LCQI=""; _L1_LV_LUL=""
+_L1_LV_NMCS=""; _L1_LV_NRI=""; _L1_LV_NCQI=""; _L1_LV_NUL=""; _L1_LV_NTX=""
+_L1_LV_PRB=""; _L1_LV_PRBSRC=""; _L1_LV_DL=""; _L1_LV_UL=""
+# PRBs in the serving carrier and the RAT it was derived for (N / L), set by the
+# poller's cell-history row (which owns the bandwidth table); "" = unknown.
+_L1_LV_NRB=""; _L1_LV_NRBSRC=""
 # parsed reply
-_L1_P_LMCS=""; _L1_P_LRI=""; _L1_P_LPRB=""; _L1_P_LUL=""
+_L1_P_LMCS=""; _L1_P_LRI=""; _L1_P_LPRB=""; _L1_P_LUL=""; _L1_P_LCQI=""
 _L1_P_NMCS=""; _L1_P_NRI=""; _L1_P_NCQI=""; _L1_P_NPRB=""; _L1_P_NUL=""
 _L1_P_UP=""; _L1_P_DL=""
 _L1F1=""; _L1F2=""; _L1F3=""; _L1F4=""; _L1F5=""; _L1F6=""; _L1F7=""; _L1F8=""
@@ -88,6 +102,14 @@ L1R_PRBM=null; L1R_PRBX=null; L1R_PRBN=null
 L1R_PRBSRC=""     # N / L: which carrier's PRB count the PRB columns are a share of ("" = none)
 L1R_DL=null; L1R_UL=null
 L1R_NTX=null    # NR TX power, dBm, 1 decimal (burst mean)
+
+# Live outputs of l1_live_get (JSON tokens: a number or null; l1_prb_src is a
+# plain string, "" = none). Composed into status.json `l1` by the poller.
+l1_en=false; l1_age=null
+l1_lte_mcs=null; l1_lte_ri=null; l1_lte_cqi=null; l1_lte_ul=null
+l1_nr_mcs=null; l1_nr_ri=null; l1_nr_cqi=null; l1_nr_ul=null; l1_nr_tx=null
+l1_prb_mean=null; l1_prb_max=null; l1_prb_nrb=null; l1_prb_src=""
+l1_dl_bps=null; l1_ul_bps=null
 
 # The poller defines these; stubs keep the lib loadable on its own (tests).
 command -v _tap_at >/dev/null 2>&1 || _tap_at() { :; }
@@ -105,6 +127,15 @@ l1_accum_reset() {
     _L1_PRB_S=0; _L1_PRB_N=0; _L1_PRB_MAX=""; _L1_PRB_SRC=""
     _L1_DL_S=0; _L1_UL_S=0; _L1_BPS_N=0
     _L1_NTX_S=0; _L1_NTX_N=0
+}
+
+# l1_live_reset: forget the latest sample (identity change, L1 turned off).
+l1_live_reset() {
+    _L1_LV_MONO=""
+    _L1_LV_LMCS=""; _L1_LV_LRI=""; _L1_LV_LCQI=""; _L1_LV_LUL=""
+    _L1_LV_NMCS=""; _L1_LV_NRI=""; _L1_LV_NCQI=""; _L1_LV_NUL=""; _L1_LV_NTX=""
+    _L1_LV_PRB=""; _L1_LV_PRBSRC=""; _L1_LV_DL=""; _L1_LV_UL=""
+    _L1_LV_NRB=""; _L1_LV_NRBSRC=""
 }
 
 # _l1_isnum <value> <max_digits>: 0 when the value is 1..max_digits digits.
@@ -147,7 +178,7 @@ _l1_csi() {
     if _l1_isnum "$_L1F2" 3; then _l1_dec "$_L1F2"; eval "_L1_P_${1}MCS=\$_LD"; fi
     if _l1_isnum "$_L1F3" 2; then _l1_dec "$_L1F3"; eval "_L1_P_${1}RI=\$_LD"; fi
     if _l1_isnum "$_L1F7" 4; then _l1_dec "$_L1F7"; eval "_L1_P_${1}PRB=\$_LD"; fi
-    if [ "$1" = "N" ] && _l1_isnum "$_L1F4" 2; then _l1_dec "$_L1F4"; _L1_P_NCQI="$_LD"; fi
+    if _l1_isnum "$_L1F4" 2; then _l1_dec "$_L1F4"; eval "_L1_P_${1}CQI=\$_LD"; fi
 }
 
 # _l1_parse <raw reply>: fill _L1_P_*. Empty = absent, off or unparseable.
@@ -155,7 +186,7 @@ _l1_parse() {
     local _lp_rest
     local _lp_line
     local _lp_more
-    _L1_P_LMCS=""; _L1_P_LRI=""; _L1_P_LPRB=""; _L1_P_LUL=""
+    _L1_P_LMCS=""; _L1_P_LRI=""; _L1_P_LPRB=""; _L1_P_LUL=""; _L1_P_LCQI=""
     _L1_P_NMCS=""; _L1_P_NRI=""; _L1_P_NCQI=""; _L1_P_NPRB=""; _L1_P_NUL=""
     _L1_P_UP=""; _L1_P_DL=""; _L1_P_NTX=""
     _lp_rest="$1"
@@ -326,6 +357,58 @@ _l1_netdev() {
     fi
 }
 
+# _l1_live_store: remember the parsed reply as the latest sample.
+_l1_live_store() {
+    _L1_LV_LMCS="$_L1_P_LMCS"; _L1_LV_LRI="$_L1_P_LRI"; _L1_LV_LCQI="$_L1_P_LCQI"; _L1_LV_LUL="$_L1_P_LUL"
+    _L1_LV_NMCS="$_L1_P_NMCS"; _L1_LV_NRI="$_L1_P_NRI"; _L1_LV_NCQI="$_L1_P_NCQI"; _L1_LV_NUL="$_L1_P_NUL"
+    _L1_LV_NTX="$_L1_P_NTX"
+    case "$network_type" in
+        5G-NSA|5G-SA) _L1_LV_PRB="$_L1_P_NPRB"; _L1_LV_PRBSRC=N ;;
+        *)            _L1_LV_PRB="$_L1_P_LPRB"; _L1_LV_PRBSRC=L ;;
+    esac
+    [ -n "$_L1_LV_PRB" ] || _L1_LV_PRBSRC=""
+    _L1_LV_DL="$_L1_P_DL"; _L1_LV_UL="$_L1_P_UP"
+    _L1_LV_MONO="${_MONO_TOP:-0}"
+}
+
+# l1_live_get: the latest sample into the l1_* globals (JSON tokens). Builtins
+# only; called once per poller cycle. L1 off or nothing sampled yet: all null.
+# prb mean / max are the running figures of the current minute window (so a
+# fresh row write does not blank them), else the latest single reading.
+l1_live_get() {
+    local _lg_age
+    l1_en=false; l1_age=null
+    l1_lte_mcs=null; l1_lte_ri=null; l1_lte_cqi=null; l1_lte_ul=null
+    l1_nr_mcs=null; l1_nr_ri=null; l1_nr_cqi=null; l1_nr_ul=null; l1_nr_tx=null
+    l1_prb_mean=null; l1_prb_max=null; l1_prb_nrb=null; l1_prb_src=""
+    l1_dl_bps=null; l1_ul_bps=null
+    [ "$L1_ENABLED" = "1" ] || return 0
+    l1_en=true
+    [ -n "$_L1_LV_MONO" ] || return 0
+    _lg_age=$(( ${_MONO_TOP:-0} - _L1_LV_MONO ))
+    [ "$_lg_age" -ge 0 ] || _lg_age=0
+    l1_age="$_lg_age"
+    l1_lte_mcs="${_L1_LV_LMCS:-null}"; l1_lte_ri="${_L1_LV_LRI:-null}"
+    l1_lte_cqi="${_L1_LV_LCQI:-null}"; l1_lte_ul="${_L1_LV_LUL:-null}"
+    l1_nr_mcs="${_L1_LV_NMCS:-null}"; l1_nr_ri="${_L1_LV_NRI:-null}"
+    l1_nr_cqi="${_L1_LV_NCQI:-null}"; l1_nr_ul="${_L1_LV_NUL:-null}"
+    l1_nr_tx="${_L1_LV_NTX:-null}"
+    l1_dl_bps="${_L1_LV_DL:-null}"; l1_ul_bps="${_L1_LV_UL:-null}"
+    if [ -n "$_L1_LV_PRBSRC" ]; then
+        if [ "$_L1_PRB_N" -gt 0 ] && [ "$_L1_PRB_SRC" = "$_L1_LV_PRBSRC" ]; then
+            _l1_mean_dec "$_L1_PRB_S" "$_L1_PRB_N"; l1_prb_mean="$_LM"
+            l1_prb_max="${_L1_PRB_MAX:-null}"
+        else
+            l1_prb_mean="$_L1_LV_PRB"; l1_prb_max="$_L1_LV_PRB"
+        fi
+        case "$_L1_LV_PRBSRC" in N) l1_prb_src=nr ;; *) l1_prb_src=lte ;; esac
+        # n_rb only when it was derived for the same RAT as the reading.
+        if [ -n "$_L1_LV_NRB" ] && [ "$_L1_LV_NRBSRC" = "$_L1_LV_PRBSRC" ]; then
+            l1_prb_nrb="$_L1_LV_NRB"
+        fi
+    fi
+}
+
 # _l1_exchange: one compound exchange for the current RAT. rc 0 answered,
 # 1 failed / not understood, 3 busy or not run.
 _l1_exchange() {
@@ -356,6 +439,7 @@ _l1_exchange() {
     case "$_QRAW" in *'+QNWCFG:'*) ;; *) return 1 ;; esac
     _l1_parse "$_QRAW"
     _l1_accum
+    _l1_live_store
     _L1_N=$((_L1_N + 1))
     return 0
 }
@@ -387,6 +471,7 @@ l1_sample() {
     else
         if [ "$_L1_STABLE" = "1" ] || [ "$_L1_PREV_NET" != "$network_type" ] || [ "$_L1_PREV_PCI" != "$_lp_pci" ]; then
             l1_accum_reset
+            l1_live_reset
         fi
         _L1_STABLE=0
     fi

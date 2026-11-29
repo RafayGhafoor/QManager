@@ -230,4 +230,61 @@ yes "isnum accepts counters" _l1_isnum 8680958332 18
 no "isnum rejects text" _l1_isnum 12ab 18
 rm -rf "$HT_TMP/sys"
 
+# --- live view (status.json l1) ----------------------------------------------------
+eq "parse: lte cqi from lte_csi_ext" "$(_l1_parse "$(rd l1_nsa.txt)"; echo "$_L1_P_LCQI")" 13
+eq "parse: nr cqi unchanged" "$(_l1_parse "$(rd l1_nsa.txt)"; echo "$_L1_P_NCQI")" 15
+L1_ENABLED=1
+l1_live_reset
+_MONO_TOP=7000
+l1_live_get
+eq "live: enabled, nothing sampled -> age null" "$l1_en/$l1_age/$l1_nr_mcs/$l1_prb_src" "true/null/null/"
+L1_ENABLED=0
+l1_live_get
+eq "live: disabled -> enabled false, all null" "$l1_en/$l1_age/$l1_lte_mcs/$l1_dl_bps" "false/null/null/null"
+L1_ENABLED=1
+
+reset_gate; network_type="5G-NSA"; FAKE_RAW="$(rd l1_nsa.txt)"
+_L1_LV_MONO=""; _L1_LV_NRB=""; _L1_LV_NRBSRC=""
+l1_sample 0; cycle; l1_sample 0
+_MONO_TOP=$((_MONO_TOP + 3))
+l1_live_get
+eq "live: age is uptime seconds since the exchange" "$l1_age" 3
+eq "live: lte mcs/ri/cqi/ul" "$l1_lte_mcs/$l1_lte_ri/$l1_lte_cqi/$l1_lte_ul" "5/0/13/29"
+eq "live: nr mcs/ri/cqi/ul/tx" "$l1_nr_mcs/$l1_nr_ri/$l1_nr_cqi/$l1_nr_ul/$l1_nr_tx" "1/1/15/25/3"
+eq "live: modem up/down are bits/s as reported" "$l1_dl_bps/$l1_ul_bps" "299388/96672"
+eq "live: prb source is the NR carrier in NSA" "$l1_prb_src" nr
+eq "live: prb mean (window of one reading)" "$l1_prb_mean/$l1_prb_max" "2.0/2"
+eq "live: n_rb null until the row path supplies it" "$l1_prb_nrb" null
+_L1_LV_NRB=133; _L1_LV_NRBSRC=N
+l1_live_get
+eq "live: n_rb from the same RAT" "$l1_prb_nrb" 133
+_L1_LV_NRBSRC=L
+l1_live_get
+eq "live: n_rb of the other RAT is not shown" "$l1_prb_nrb" null
+_L1_LV_NRBSRC=N
+
+# a row write clears the accumulators but NOT the live sample
+l1_accum_reset
+l1_live_get
+eq "live survives a row write (mcs)" "$l1_nr_mcs" 1
+eq "live survives a row write (prb falls back to the last reading)" "$l1_prb_mean/$l1_prb_max" "2/2"
+
+# the latest sample replaces the previous one, absent fields go back to null
+FAKE_RAW='+QNWCFG: "lte_csi_ext",1,8,1,5,0,18,6,2
++QNWCFG: "up/down",1000,2000,2'
+network_type="LTE"; _L1_LAST_CLK=0
+cycle; cycle; cycle; cycle; cycle; cycle
+_L1_SKIP_MIN=""
+l1_sample 0; l1_accum_reset; cycle; _L1_SKIP_MIN=""; l1_sample 0
+l1_live_get
+eq "live: newest lte sample" "$l1_lte_mcs/$l1_lte_ri/$l1_lte_cqi" "8/1/5"
+eq "live: fields the reply lacks are null" "$l1_nr_mcs/$l1_nr_tx/$l1_lte_ul" "null/null/null"
+eq "live: prb source flips to lte" "$l1_prb_src" lte
+
+# an identity change drops the live sample
+nr_pci=48; lte_pci=105
+cycle; l1_sample 0
+l1_live_get
+eq "live: identity change clears the sample" "$l1_age/$l1_lte_mcs" "null/null"
+
 ht_done
