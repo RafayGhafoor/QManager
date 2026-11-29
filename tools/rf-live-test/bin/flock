@@ -1,0 +1,4 @@
+#!/bin/sh
+# flock shim for hosts without flock(1) (macOS): always grants the lock. The
+# singleton assertion is skipped there; it runs where a real flock exists.
+exit 0

@@ -1,0 +1,14 @@
++QNWCFG: "lte_csi",8,1,5,0
++QNWCFG: "nr5g_csi",1,1,15,7
++QNWCFG: "nr5g_dlMCS",1,1,0
++QNWCFG: "lte_ulMCS",1,5,1
++QNWCFG: "nr5g_ulMCS",1,25,4
++QNWCFG: "lte_tx_pwr",1,17,-13,-32768,4
++QNWCFG: "nr5g_tx_pwr",1,13,-22,20,-20
++QNWCFG: "rrc_state",0,"LTE",4
++QNWCFG: "lte_csi_ext",1,5,0,13,0,18,6,2
++QNWCFG: "nr5g_csi_ext",1,1,1,15,7,12,2,0
++QNWCFG: "up/down",96672,299388,2
++QNWCFG: "lte_time_advance",1,3
++QNWCFG: "nr5g_time_advance",1,-512,0
++QNWCFG: "nr5g_pathloss",1,80

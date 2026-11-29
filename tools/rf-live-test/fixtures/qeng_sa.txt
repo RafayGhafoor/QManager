@@ -1,0 +1,4 @@
+AT+QENG="servingcell"
++QENG: "servingcell","CONNECT","NR5G-SA","TDD",410,01,1A2B3C4D5,47,5E1,509070,41,7,-62,-11,25,1,-65
+
+OK
