@@ -564,5 +564,83 @@
     "toast_failed": "无法保存额度。",
     "toast_cleared": "额度已移除。",
     "toast_clear_failed": "无法移除额度。"
+  },
+  "limiting": {
+    "title": "限制速度的因素",
+    "description": "对当前链路承载能力的估算，以及拖慢它的原因。",
+    "ceiling": "估算上限",
+    "ceiling_hint": "按当前信号质量和天线数据流数量，由正在使用的载波推算出的链路最大承载速率。这是估算值，不是实测值。",
+    "now": "当前下载",
+    "of_ceiling": "占估算值的 {{pct}}%",
+    "whole_cell": "独占整个小区时：{{value}}",
+    "idle_note": "当前没有下载，无法判断您占用小区资源的比例。",
+    "readings_off": "详细读数已关闭",
+    "readings_off_hint": "此设备未读取调制方式、MIMO 层数和资源块使用情况，因此这是根据信号质量和天线推算的粗略估计。",
+    "factors_title": "拖慢速度的原因",
+    "factors_hint": "MIMO 层是并行的数据流，每层需要各自的天线。资源块是小区容量中由所有已连接用户共享的份额。",
+    "none": "目前没有拖慢链路的因素。",
+    "empty_title": "暂时无法估算",
+    "empty_description": "估算需要当前的活动载波及其带宽。",
+    "error_title": "等待调制解调器",
+    "error_description": "调制解调器恢复响应后，估算会重新出现。",
+    "factor": {
+      "layers": "仅使用 {{used}} / {{max}} 个 MIMO 层",
+      "antenna": "部分天线明显偏弱",
+      "antenna_detail": "{{ports}}：比最强天线弱最多 {{db}} dB。",
+      "busy": "小区繁忙：您只分到 {{pct}}% 的资源块",
+      "modulation": "信号偏弱，调制降为 {{modulation}}",
+      "modulation_detail": "信噪比为 {{sinr}} dB；最高阶调制需要更干净的信号。",
+      "single_carrier": "只有一个 5G 载波，带宽 {{bw}} MHz",
+      "single_carrier_detail": "增加载波或更宽的信道会提高上限。",
+      "lte_only": "未使用 5G 载波",
+      "lte_only_detail": "目前只有 4G 在承载您的流量。"
+    }
+  },
+  "services": {
+    "title": "服务",
+    "name": {
+      "nanoproxy": "代理",
+      "prx_tunnel": "代理隧道",
+      "smartdns": "SmartDNS",
+      "video_optimizer": "视频优化",
+      "data_call": "移动数据"
+    },
+    "state": {
+      "ok": "运行中",
+      "down": "未运行",
+      "off": "已关闭",
+      "unknown": "无法确定"
+    },
+    "detail_no_cm": "数据连接未被管理",
+    "detail_no_route": "没有通往互联网的路由"
+  },
+  "storage_notice": {
+    "title": "可用空间不足，无法更新",
+    "description": "可用 {{free}} MB，需要 {{required}} MB。",
+    "action": "软件更新"
+  },
+  "restarts": {
+    "label": "上次重启",
+    "hint": "路由器上次启动的原因，以及近期记录的重启次数。打开基站历史可在图表上查看。",
+    "cause": {
+      "power_loss": "断电",
+      "restart": "重启",
+      "planned": "计划重启",
+      "unknown": "原因未知"
+    },
+    "none": "暂无记录",
+    "count_7d": "7 天内 {{n}} 次",
+    "count_recent": "已记录 {{n}} 次"
+  },
+  "cell_lock": {
+    "lte": "LTE 小区锁定已开启",
+    "nr": "5G 小区锁定已开启"
+  },
+  "timezone_banner": {
+    "title": "路由器时钟设置为 {{router}}，而您的浏览器使用 {{browser}}。",
+    "action": "使用我的时区",
+    "dismiss": "忽略",
+    "toast_saved": "路由器时区已设置为 {{zone}}。",
+    "toast_failed": "无法更改时区。"
   }
 }

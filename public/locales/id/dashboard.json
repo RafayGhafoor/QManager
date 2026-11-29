@@ -564,5 +564,83 @@
     "toast_failed": "Tidak dapat menyimpan kuota.",
     "toast_cleared": "Kuota dihapus.",
     "toast_clear_failed": "Tidak dapat menghapus kuota."
+  },
+  "limiting": {
+    "title": "Apa yang membatasi kecepatan",
+    "description": "Perkiraan kemampuan koneksi Anda dan hal-hal yang menahannya.",
+    "ceiling": "Perkiraan batas atas",
+    "ceiling_hint": "Kecepatan maksimum yang dapat dibawa koneksi ini pada kualitas sinyal dan jumlah aliran antena saat ini, dihitung dari carrier yang digunakan. Ini perkiraan, bukan pengukuran.",
+    "now": "Unduh saat ini",
+    "of_ceiling": "{{pct}}% dari perkiraan",
+    "whole_cell": "Jika seluruh sel untuk Anda: {{value}}",
+    "idle_note": "Tidak sedang mengunduh, sehingga bagian Anda dari sel tidak dapat dinilai.",
+    "readings_off": "Pembacaan terperinci mati",
+    "readings_off_hint": "Modulasi, lapisan MIMO, dan penggunaan resource block tidak dibaca pada unit ini, jadi ini perkiraan kasar dari kualitas sinyal dan antena.",
+    "factors_title": "Yang menahannya",
+    "factors_hint": "Lapisan MIMO adalah aliran data paralel yang masing-masing membutuhkan antena sendiri. Resource block adalah bagian kapasitas sel yang dibagi untuk semua pengguna.",
+    "none": "Saat ini tidak ada yang menahan koneksi.",
+    "empty_title": "Belum cukup data untuk memperkirakan",
+    "empty_description": "Perkiraan membutuhkan carrier aktif beserta lebar pitanya.",
+    "error_title": "Menunggu modem",
+    "error_description": "Perkiraan kembali setelah modem merespons lagi.",
+    "factor": {
+      "layers": "Hanya {{used}} dari {{max}} lapisan MIMO",
+      "antenna": "Beberapa antena jauh lebih lemah",
+      "antenna_detail": "{{ports}}: hingga {{db}} dB lebih lemah dari antena terbaik.",
+      "busy": "Sel sibuk: Anda mendapat {{pct}}% resource block-nya",
+      "modulation": "Sinyal lemah menurunkan modulasi ke {{modulation}}",
+      "modulation_detail": "Rasio sinyal terhadap derau {{sinr}} dB; modulasi terbaik membutuhkan sinyal yang lebih bersih.",
+      "single_carrier": "Hanya satu carrier 5G, lebar {{bw}} MHz",
+      "single_carrier_detail": "Carrier kedua atau kanal yang lebih lebar akan menaikkan batas atas.",
+      "lte_only": "Tidak ada carrier 5G yang digunakan",
+      "lte_only_detail": "Hanya 4G yang membawa lalu lintas Anda."
+    }
+  },
+  "services": {
+    "title": "Layanan",
+    "name": {
+      "nanoproxy": "Proksi",
+      "prx_tunnel": "Tunnel proksi",
+      "smartdns": "SmartDNS",
+      "video_optimizer": "Pengoptimal video",
+      "data_call": "Data seluler"
+    },
+    "state": {
+      "ok": "Berjalan",
+      "down": "Tidak berjalan",
+      "off": "Dimatikan",
+      "unknown": "Tidak diketahui"
+    },
+    "detail_no_cm": "Koneksi data tidak dikelola",
+    "detail_no_route": "Tidak ada rute ke internet"
+  },
+  "storage_notice": {
+    "title": "Ruang kosong tidak cukup untuk pembaruan",
+    "description": "Tersedia {{free}} MB, dibutuhkan {{required}} MB.",
+    "action": "Pembaruan Perangkat Lunak"
+  },
+  "restarts": {
+    "label": "Restart terakhir",
+    "hint": "Mengapa router terakhir kali menyala dan berapa kali restart tercatat baru-baru ini. Buka Riwayat Sel untuk melihatnya di grafik.",
+    "cause": {
+      "power_loss": "Listrik padam",
+      "restart": "Restart",
+      "planned": "Restart terjadwal",
+      "unknown": "Penyebab tidak diketahui"
+    },
+    "none": "Belum ada catatan",
+    "count_7d": "{{n}} dalam 7 hari",
+    "count_recent": "{{n}} tercatat"
+  },
+  "cell_lock": {
+    "lte": "Kunci sel LTE aktif",
+    "nr": "Kunci sel 5G aktif"
+  },
+  "timezone_banner": {
+    "title": "Jam router diatur ke {{router}}; browser Anda memakai {{browser}}.",
+    "action": "Pakai zona waktu saya",
+    "dismiss": "Abaikan",
+    "toast_saved": "Zona waktu router diatur ke {{zone}}.",
+    "toast_failed": "Tidak dapat mengubah zona waktu."
   }
 }
