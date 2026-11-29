@@ -1,3 +1,49 @@
+# 🚀 QManager BETA v0.1.36-suncomm8
+
+This release rebuilds the dashboard around what actually limits your connection, and adds a Live RF page for antenna and cell tuning. Live download and upload speed is back, Data Used counts again and keeps daily totals, and the speed test is more reliable and keeps a history. The dashboard can be rearranged, shows trends at a glance, and reads better on a phone.
+
+## ✨ New Features
+
+- **Live RF page.** A new Cellular page reads the radio once a second while it is open: signal, quality, channel quality, MIMO rank, modulation and transmit power for LTE and 5G, resource-block share against your download, distance to the tower, 5G path loss, the 5G beams and neighbouring cells they reveal, per-antenna signal, rank, CQI and modulation distributions, and an estimated speed ceiling. Readings pause after 10 minutes to go easy on the modem; resume with one click.
+- **What's limiting speed.** A dashboard card estimates the most your current carriers could deliver, compares it with your download right now, and lists what holds it back in plain words, such as weak antennas, a busy cell or a single carrier.
+- **Live traffic.** Download and upload speed are shown live on the dashboard with a five-minute chart and the peak.
+- **Data usage over time.** Data Used opens into daily and monthly charts, with an optional monthly quota, reset day and a meter on the dashboard.
+- **Speed test history and schedule.** Every test is saved with the signal at the time. A History view charts past results, and tests can run on a schedule (off by default).
+- **Service status.** A strip shows whether the router's extra services are running, such as the DNS resolver, Video Optimizer, the data call and any proxy tunnel.
+- **Restart and storage notices.** The dashboard shows the last restart and its cause, warns when there is not enough free space for an update, and shows when a cell lock is active.
+- **Customize the dashboard.** Hide and reorder cards; the choice is remembered in this browser.
+- **Trends.** Small arrows beside signal and latency show whether the last 15 minutes are better or worse than the 45 minutes before.
+- **Time zone fix.** If the router's clock uses a different time zone than your browser, the dashboard offers to switch it in one click.
+
+## ✅ Improvements
+
+- **Data Used counts again.** On modems without the hardware counter the total stayed at zero; it now counts the connection's own interface.
+- **More reliable speed test.** A slow start is no longer reported as a failure, a stuck test is stopped after a time limit, and a finished test can no longer appear to still be running.
+- **Updates refuse to run out of space.** An update now checks free flash first and explains when there is not enough.
+- **One quality scale.** Dashboard meters and the history charts now use the same good, fair and poor limits.
+- **Better on phones.** The dashboard leads with the main numbers and folds details behind "More".
+- **More languages covered.** All new text is available in English, Simplified Chinese, Traditional Chinese, Italian and Indonesian.
+
+## 📥 Installation
+
+### Fresh Install
+
+```sh
+curl -fsSL -o /tmp/qmanager-installer.sh https://raw.githubusercontent.com/dr-dolomite/QManager/development-home/qmanager-installer.sh && sh /tmp/qmanager-installer.sh
+```
+
+### Upgrading from v0.1.36-suncomm7
+
+**System Settings → Software Update.** No migration steps needed. Data Used starts its daily totals from the update; the speed test schedule stays off until you turn it on.
+
+## 💙 Thank You
+
+Thank you for every report of "the speed is wrong" and "why is it slow tonight" that shaped this release.
+
+Bug reports and feature requests welcome on [GitHub Issues](https://github.com/dr-dolomite/QManager/issues).
+
+---
+
 # 🚀 QManager BETA v0.1.36-suncomm7
 
 This release makes Cell History easier to read at a glance and adds 5G transmit power. Every signal line is now coloured by how good the reading was at that moment, so a bad stretch stands out in red without hovering. The Connection Quality full view also gains timestamps on each of its charts.
