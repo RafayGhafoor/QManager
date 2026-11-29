@@ -325,13 +325,16 @@ function dec1(v) {
     if (v == "" || v == "-32768" || v !~ /^-?[0-9]+$/) return "null"
     return sprintf("%.1f", (v + 0) / 100)
 }
-function put(o, k, v) { return o (o == "" ? "" : ",") "\"" k "\":" v }
+# BusyBox awk reads `o (` as a call to a function named o: no var-space-paren.
+function put(o, k, v) { if (o != "") o = o ","; return o "\"" k "\":" v }
 function lte_bw_enum(e) { if (e == "0") return "1.4"; if (e == "1") return "3"; if (e == "2") return "5"; if (e == "3") return "10"; if (e == "4") return "15"; if (e == "5") return "20"; return "null" }
 function lte_bw_rb(r) { if (r == "6") return "1.4"; if (r == "15") return "3"; if (r == "25") return "5"; if (r == "50") return "10"; if (r == "75") return "15"; if (r == "100") return "20"; return "null" }
 function nr_bw(e) { if (e in NB) return NB[e]; return "null" }
 function scs_khz(e) { if (e in SC) return SC[e]; return "null" }
 # Four per-antenna values as a JSON array.
-function ant4(a, b, c, d) { return "[" N(a) "," N(b) "," N(c) "," N(d) "]" }
+# -140 and below is the "port not reporting" floor, not a reading.
+function A(v) { if (v ~ /^-?[0-9]+$/ && v + 0 <= -140) return "null"; return N(v) }
+function ant4(a, b, c, d) { return "[" A(a) "," A(b) "," A(c) "," A(d) "]" }
 function pair(x) { return (x == "" ? "null" : x) }
 
 BEGIN {
@@ -483,9 +486,9 @@ END {
         nr = "{" o "}"
     }
     beams = ""
-    for (i = 1; i <= nb; i++) beams = beams (i > 1 ? "," : "") bm[i]
+    for (i = 1; i <= nb; i++) { if (i > 1) beams = beams ","; beams = beams bm[i] }
     cars = ""
-    for (i = 1; i <= nc; i++) cars = cars (i > 1 ? "," : "") ca[i]
+    for (i = 1; i <= nc; i++) { if (i > 1) cars = cars ","; cars = cars ca[i] }
 
     if (state !~ /^[A-Z]+$/) state = ""
     if (rrc_rat !~ /^[A-Za-z0-9-]*$/) rrc_rat = ""
