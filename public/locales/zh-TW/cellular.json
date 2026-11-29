@@ -2807,5 +2807,170 @@
     "error": {
       "read": "無法讀取歸檔。請檢查輪詢服務是否在執行，然後重新整理。"
     }
+  },
+  "live_metrics": {
+    "page": {
+      "title": "即時射頻",
+      "description": "每秒更新的無線電讀數，用於調整天線、頻段和擺放位置。"
+    },
+    "controls": {
+      "window_aria": "時間範圍",
+      "w1": "1 分鐘",
+      "w5": "5 分鐘",
+      "w10": "10 分鐘",
+      "pause": "暫停",
+      "resume": "繼續",
+      "clear": "清除"
+    },
+    "status": {
+      "live": "即時",
+      "stale": "未更新",
+      "modem_busy": "數據機忙碌中",
+      "paused": "已暫停",
+      "hidden": "分頁已隱藏",
+      "connecting": "連線中",
+      "unavailable": "無法使用"
+    },
+    "banner": {
+      "stale": "讀數已停止送達，顯示的是最後的數值。",
+      "busy": "數據機正忙於其他工作，讀數會自動恢復。",
+      "unavailable": "此裝置不支援即時讀數。",
+      "paused_empty": "已暫停。按「繼續」開始讀取。",
+      "hidden_empty": "此分頁在背景時讀數會暫停。",
+      "no_radio": "數據機目前沒有可讀取的服務。"
+    },
+    "rat": {
+      "lte": "LTE",
+      "nr": "5G NR"
+    },
+    "state": {
+      "CONNECT": "已連線",
+      "NOCONN": "閒置",
+      "SEARCH": "搜尋中",
+      "LIMSRV": "有限服務"
+    },
+    "header": {
+      "title": "服務基地台",
+      "description": "數據機目前駐留的基地台，以及即時資料速率。",
+      "endc": "EN-DC",
+      "lte_anchor": "LTE 錨點",
+      "nr_cell": "5G NR 基地台",
+      "pci": "PCI",
+      "earfcn": "EARFCN",
+      "arfcn": "ARFCN",
+      "bandwidth": "頻寬",
+      "dl_now": "目前下載",
+      "dl_peak": "下載峰值",
+      "ul_now": "目前上傳",
+      "ul_peak": "上傳峰值"
+    },
+    "throughput": {
+      "title": "傳輸量",
+      "description": "連線上每秒的下載與上傳速率。",
+      "download": "下載",
+      "upload": "上傳"
+    },
+    "prb": {
+      "title": "資源區塊",
+      "description": "本裝置獲得的載波資源占比，以及對應的下載速率。",
+      "hint_label": "關於資源區塊",
+      "hint": "本裝置使用的載波資源區塊占比。沒有人下載時占比較小只代表要求量少；只有在連線飽和時，它才能反映基地台的狀況。",
+      "in_use": "使用中的區塊",
+      "share": "載波占比",
+      "count": "資源區塊"
+    },
+    "radio": {
+      "lte_title": "LTE 錨點",
+      "lte_description": "4G 連線的訊號、通道品質與上行狀況。",
+      "nr_title": "5G NR",
+      "nr_description": "5G 連線的訊號、通道品質與上行狀況。",
+      "tx_title": "發射功率",
+      "tx_pusch": "資料 (PUSCH)",
+      "tx_pucch": "控制 (PUCCH)",
+      "tx_srs": "探測 (SRS)",
+      "tx_prach": "隨機存取 (PRACH)"
+    },
+    "charts": {
+      "rsrp": "RSRP",
+      "rsrq": "RSRQ",
+      "sinr": "SINR",
+      "cqi": "CQI",
+      "rank": "秩",
+      "dl_mcs": "下行 MCS",
+      "ul_mcs": "上行 MCS",
+      "tx_pusch": "發射功率（資料）",
+      "no_reading": "此範圍內沒有讀數"
+    },
+    "timing": {
+      "title": "時序提前量與路徑損耗",
+      "description": "依時序提前量估算與基地台的距離，以及 5G 路徑損耗。",
+      "hint_label": "關於距離估算",
+      "hint": "依數據機回報的時序提前量算出的單程自由空間距離。它以步進方式變動（LTE 約 78 公尺，子載波間距較寬的 5G 較精細），因此僅供估算。",
+      "lte_ta": "LTE 時序提前量",
+      "lte_distance": "LTE 距離（估算）",
+      "nr_ta": "5G 時序提前量",
+      "nr_distance": "5G 距離（估算）",
+      "nr_resolution": "5G 步進大小",
+      "pathloss": "5G 路徑損耗",
+      "distance_chart": "估算距離"
+    },
+    "beams": {
+      "title": "波束與基地台",
+      "description": "數據機能收到的 5G 基地台，以及各基地台的波束。",
+      "hint_label": "關於波束",
+      "hint": "5G 基地台會發送多個窄波束。數據機會回報它能量測到的每個波束；服務基地台是目前連線的那一個。",
+      "empty": "尚無波束讀數。",
+      "cells_title": "偵測到的基地台（{{count}}）",
+      "beams_title": "波束（{{count}}）",
+      "best": "最佳 RSRP",
+      "count": "波束數",
+      "role": "角色",
+      "serving": "服務中",
+      "neighbour": "鄰近",
+      "beam": "波束"
+    },
+    "carriers": {
+      "title": "載波",
+      "description": "目前使用的所有分量載波。",
+      "empty": "尚無載波讀數。",
+      "carrier": "載波",
+      "primary": "主載波",
+      "secondary": "輔載波",
+      "band": "頻段",
+      "channel": "通道",
+      "rssi": "RSSI"
+    },
+    "antennas": {
+      "title": "天線",
+      "description": "每支接收天線上的訊號。同一基地台的天線讀數應彼此接近。",
+      "empty": "尚無各天線讀數。",
+      "below": "比最強的低 {{db}} dB",
+      "verdict_ok": "天線平衡",
+      "verdict_warning": "有天線比其他天線弱，建議檢查其線材。",
+      "verdict_destructive": "有天線遠弱於其他天線，請檢查其線材。",
+      "verdict_unknown": "讀數不足，無法比較天線"
+    },
+    "distributions": {
+      "title": "分布",
+      "description": "這段時間的分布：各數值所占的時間比例。",
+      "n": "n = {{count}}",
+      "sinr_mcs": "SINR 與下行 MCS（{{rat}}）",
+      "prb_dl": "資源區塊與下載速率"
+    },
+    "efficiency": {
+      "title": "頻譜效率",
+      "description": "目前調變方式與層數理論上能承載的速率，與實際速率的對照。僅為估算。",
+      "hint_label": "關於此估算",
+      "hint": "依數據機回報的調變方式、層數與載波頻寬，按標準表格計算，並對分時頻段假設了一個下行占比。網路的排程情況未知，因此實測速率低於估算值是正常的。",
+      "ceiling": "估算上限",
+      "measured_now": "目前實測",
+      "measured_peak": "實測峰值",
+      "radio": "制式",
+      "layers": "層數",
+      "carrier_prb": "載波區塊",
+      "estimate": "估算上限",
+      "per_hz": "效率",
+      "note": "僅為估算：假設載波的所有區塊都分配給本裝置，並對分時頻段假設典型的下行占比。"
+    }
   }
 }

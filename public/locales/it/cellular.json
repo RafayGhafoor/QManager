@@ -2800,5 +2800,170 @@
     "error": {
       "read": "Impossibile leggere l'archivio. Verifica che il poller sia in esecuzione, poi aggiorna."
     }
+  },
+  "live_metrics": {
+    "page": {
+      "title": "RF in tempo reale",
+      "description": "Letture radio al secondo per regolare antenne, bande e posizionamento."
+    },
+    "controls": {
+      "window_aria": "Intervallo di tempo",
+      "w1": "1 min",
+      "w5": "5 min",
+      "w10": "10 min",
+      "pause": "Pausa",
+      "resume": "Riprendi",
+      "clear": "Cancella"
+    },
+    "status": {
+      "live": "In diretta",
+      "stale": "Non aggiornato",
+      "modem_busy": "Modem occupato",
+      "paused": "In pausa",
+      "hidden": "Scheda nascosta",
+      "connecting": "Connessione",
+      "unavailable": "Non disponibile"
+    },
+    "banner": {
+      "stale": "Le letture non arrivano più. Vengono mostrati gli ultimi valori.",
+      "busy": "Il modem è occupato con un'altra attività. Le letture riprendono da sole.",
+      "unavailable": "Le letture in tempo reale non sono disponibili su questo dispositivo.",
+      "paused_empty": "In pausa. Premi Riprendi per iniziare a leggere.",
+      "hidden_empty": "Le letture si fermano quando questa scheda è in secondo piano.",
+      "no_radio": "Il modem non ha un servizio da leggere in questo momento."
+    },
+    "rat": {
+      "lte": "LTE",
+      "nr": "5G NR"
+    },
+    "state": {
+      "CONNECT": "Connesso",
+      "NOCONN": "Inattivo",
+      "SEARCH": "Ricerca",
+      "LIMSRV": "Servizio limitato"
+    },
+    "header": {
+      "title": "Celle in servizio",
+      "description": "La cella su cui è agganciato il modem e la velocità dati in questo momento.",
+      "endc": "EN-DC",
+      "lte_anchor": "Ancora LTE",
+      "nr_cell": "Cella 5G NR",
+      "pci": "PCI",
+      "earfcn": "EARFCN",
+      "arfcn": "ARFCN",
+      "bandwidth": "Larghezza di banda",
+      "dl_now": "Download ora",
+      "dl_peak": "Picco download",
+      "ul_now": "Upload ora",
+      "ul_peak": "Picco upload"
+    },
+    "throughput": {
+      "title": "Velocità",
+      "description": "Velocità di download e upload della connessione, al secondo.",
+      "download": "Download",
+      "upload": "Upload"
+    },
+    "prb": {
+      "title": "Blocchi di risorse",
+      "description": "Quanta parte della portante è stata assegnata a questo dispositivo, accanto al download ottenuto.",
+      "hint_label": "Informazioni sui blocchi di risorse",
+      "hint": "La quota di blocchi di risorse della portante usata da questo dispositivo. Finché nessuno scarica, una quota piccola significa solo che ha chiesto poco; dice qualcosa sulla cella solo quando il collegamento è saturo.",
+      "in_use": "Blocchi in uso",
+      "share": "Quota della portante",
+      "count": "Blocchi di risorse"
+    },
+    "radio": {
+      "lte_title": "Ancora LTE",
+      "lte_description": "Segnale, qualità del canale e uplink del collegamento 4G.",
+      "nr_title": "5G NR",
+      "nr_description": "Segnale, qualità del canale e uplink del collegamento 5G.",
+      "tx_title": "Potenza di trasmissione",
+      "tx_pusch": "Dati (PUSCH)",
+      "tx_pucch": "Controllo (PUCCH)",
+      "tx_srs": "Sondaggio (SRS)",
+      "tx_prach": "Accesso casuale (PRACH)"
+    },
+    "charts": {
+      "rsrp": "RSRP",
+      "rsrq": "RSRQ",
+      "sinr": "SINR",
+      "cqi": "CQI",
+      "rank": "Rank",
+      "dl_mcs": "MCS download",
+      "ul_mcs": "MCS upload",
+      "tx_pusch": "Potenza di trasmissione (dati)",
+      "no_reading": "Nessuna lettura in questo intervallo"
+    },
+    "timing": {
+      "title": "Timing e perdita di percorso",
+      "description": "Distanza stimata dalla cella in base al timing advance e perdita di percorso 5G.",
+      "hint_label": "Informazioni sulla distanza stimata",
+      "hint": "Una distanza in spazio libero, di sola andata, ricavata dal timing advance riportato dal modem. Varia a gradini (circa 78 m su LTE, più fine sul 5G con spaziatura delle sottoportanti maggiore), quindi è solo una stima.",
+      "lte_ta": "Timing advance LTE",
+      "lte_distance": "Distanza LTE (stima)",
+      "nr_ta": "Timing advance 5G",
+      "nr_distance": "Distanza 5G (stima)",
+      "nr_resolution": "Passo 5G",
+      "pathloss": "Perdita di percorso 5G",
+      "distance_chart": "Distanza stimata"
+    },
+    "beams": {
+      "title": "Fasci e celle",
+      "description": "Le celle 5G che il modem riesce a sentire e i fasci di ciascuna.",
+      "hint_label": "Informazioni sui fasci",
+      "hint": "Una cella 5G emette più fasci stretti. Il modem riporta ogni fascio che riesce a misurare; la cella in servizio è quella a cui è connesso.",
+      "empty": "Ancora nessuna lettura dei fasci.",
+      "cells_title": "Celle rilevate ({{count}})",
+      "beams_title": "Fasci ({{count}})",
+      "best": "RSRP migliore",
+      "count": "Fasci",
+      "role": "Ruolo",
+      "serving": "In servizio",
+      "neighbour": "Vicina",
+      "beam": "Fascio"
+    },
+    "carriers": {
+      "title": "Portanti",
+      "description": "Tutte le portanti componenti in uso.",
+      "empty": "Ancora nessuna lettura delle portanti.",
+      "carrier": "Portante",
+      "primary": "Primaria",
+      "secondary": "Secondaria",
+      "band": "Banda",
+      "channel": "Canale",
+      "rssi": "RSSI"
+    },
+    "antennas": {
+      "title": "Antenne",
+      "description": "Segnale su ciascuna antenna di ricezione. Le antenne della stessa cella dovrebbero avere valori simili.",
+      "empty": "Ancora nessuna lettura per antenna.",
+      "below": "{{db}} dB sotto la migliore",
+      "verdict_ok": "Antenne bilanciate",
+      "verdict_warning": "Un'antenna è più debole delle altre. Conviene controllarne il cavo.",
+      "verdict_destructive": "Un'antenna è molto più debole delle altre. Controlla il suo cavo.",
+      "verdict_unknown": "Letture insufficienti per confrontare le antenne"
+    },
+    "distributions": {
+      "title": "Distribuzioni",
+      "description": "Come è stato trascorso l'intervallo: la quota di tempo a ciascun valore.",
+      "n": "n = {{count}}",
+      "sinr_mcs": "SINR rispetto a MCS download ({{rat}})",
+      "prb_dl": "Blocchi di risorse rispetto alla velocità di download"
+    },
+    "efficiency": {
+      "title": "Efficienza spettrale",
+      "description": "Ciò che modulazione e strati attuali potrebbero trasportare, rispetto a ciò che è stato ottenuto. Una stima.",
+      "hint_label": "Informazioni su questa stima",
+      "hint": "Calcolata da modulazione, strati e larghezza della portante riportati dal modem, con le tabelle dello standard e una quota di downlink ipotizzata sulle bande a divisione di tempo. La pianificazione della rete non è nota, quindi una velocità misurata inferiore è normale.",
+      "ceiling": "Limite stimato",
+      "measured_now": "Misurato ora",
+      "measured_peak": "Picco misurato",
+      "radio": "Radio",
+      "layers": "Strati",
+      "carrier_prb": "Blocchi della portante",
+      "estimate": "Limite stimato",
+      "per_hz": "Efficienza",
+      "note": "Solo una stima: presume che ogni blocco della portante vada a questo dispositivo e una quota di downlink tipica sulle bande a divisione di tempo."
+    }
   }
 }
