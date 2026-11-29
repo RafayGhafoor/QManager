@@ -723,6 +723,18 @@ Reads target from UCI (ignores request body). Single send attempt. Test body: `F
 
 ---
 
+### GET | POST `/cellular/rf_live.sh`
+
+Live RF (AT-based, see [`features/rf-live.md`](features/rf-live.md)). Auth-gated. **POST** (no body) renews the 10 s lease stamp and starts the sampler `qmanager_rf_live` if it is not running; the page calls it every 4 s while visible. **POST `?stop=1`** drops the lease so the sampler exits within a second. **GET** returns the latest snapshot verbatim, or `{ "success": true, "available": false }` before the first sample (or when the sampler is not installed).
+
+```json
+{ "success": true, "available": true, "running": true, "renew_s": 4, "ttl_s": 10 }
+```
+
+Snapshot: `{ success, available, v:1, ts, mono, seq, slow_mono, rat, state, rrc, lte{...}, nr{...}, modem, beams[[pci,beam,rsrp,rsrq]], carriers[], traffic{iface,rx_bps,tx_bps} }`; an error tick carries `error` (`busy`, `scan`, `not_ready`, `timeout`, `failed`) and no readings. `null` = not reported. **Error code:** `lease_failed`.
+
+---
+
 ### POST `/cellular/live_signal.sh?tier=aim|watch`
 
 Renews the real-time signal lease and returns the capability URL of the static file the broker publishes while a lease is fresh. Auth-gated; POST only, no body (the tier is the only input and selects a compiled period: 1000 ms for both `aim` and `watch`; `aim` was 200 ms until 2026-10-23). The page calls it at subscribe, every 5 s and on becoming visible, then polls the returned URL. See [`features/live-signal.md`](features/live-signal.md).
