@@ -84,6 +84,12 @@ const navCellular: NavItem[] = [
       },
     ],
   },
+  // Live RF is the right-now view of the same radio Cell History archives.
+  {
+    t_key: "live_metrics",
+    url: "/cellular/live-metrics",
+    icon: "monitoring",
+  },
   // Cell History sits after the scanner: both answer "what is the radio doing",
   // one right now and one over a range.
   {

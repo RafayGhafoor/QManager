@@ -7,6 +7,7 @@ import {
   RING_CAPACITY,
   lastValue,
   peak,
+  recentMean,
   pointFromSnapshot,
   pushPoint,
   toRows,
@@ -102,5 +103,16 @@ describe("lastValue / peak", () => {
     expect(lastValue(pts, "dl_bps")).toBe(9);
     expect(peak(pts, "dl_bps")).toBe(9);
     expect(peak([mk(1, null)], "dl_bps")).toBeNull();
+  });
+});
+
+describe("recentMean", () => {
+  const mk = (seq: number, mcs: number | null) =>
+    ({ ...(pointFromSnapshot(snap(seq), seq) as RfPoint), lte_mcs: mcs });
+  it("averages the newest readings and skips nulls", () => {
+    const pts = [mk(1, 100), mk(2, 10), mk(3, null), mk(4, 20)];
+    expect(recentMean(pts, "lte_mcs", 2)).toBe(15);
+    expect(recentMean(pts, "lte_mcs", 10)).toBeCloseTo(130 / 3, 6);
+    expect(recentMean([mk(1, null)], "lte_mcs")).toBeNull();
   });
 });

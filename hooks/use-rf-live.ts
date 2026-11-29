@@ -59,10 +59,7 @@ export function useRfLive(): UseRfLiveReturn {
   }, []);
 
   useEffect(() => {
-    if (paused) {
-      setStatus("paused");
-      return;
-    }
+    if (paused) return;
 
     let disposed = false;
     let pollTimer: ReturnType<typeof setTimeout> | undefined;
@@ -159,11 +156,8 @@ export function useRfLive(): UseRfLiveReturn {
       }
     };
 
-    if (document.visibilityState === "visible") {
-      start();
-    } else {
-      setStatus("hidden");
-    }
+    // Opened in a background tab: nothing to read until it is shown.
+    if (document.visibilityState === "visible") start();
     document.addEventListener("visibilitychange", onVisibility);
 
     return () => {
@@ -182,5 +176,6 @@ export function useRfLive(): UseRfLiveReturn {
     setPoints([]);
   }, []);
 
-  return { status, latest, points, paused, pause, resume, clear };
+  // Paused is the viewer's own state, not something the loops report.
+  return { status: paused ? "paused" : status, latest, points, paused, pause, resume, clear };
 }

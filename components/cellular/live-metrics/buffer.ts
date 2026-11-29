@@ -144,3 +144,20 @@ export function peak(points: readonly RfPoint[], key: PointKey): number | null {
   }
   return max;
 }
+
+/**
+ * Mean of the newest `n` readings of `key` (nulls skipped), or null. Smooths a
+ * one-second MCS flicker for the estimate panel, which is about the link's
+ * standing state and not one slot.
+ */
+export function recentMean(points: readonly RfPoint[], key: PointKey, n = 10): number | null {
+  let sum = 0;
+  let count = 0;
+  for (let i = points.length - 1; i >= 0 && count < n; i--) {
+    const v = points[i][key];
+    if (v === null) continue;
+    sum += v;
+    count += 1;
+  }
+  return count === 0 ? null : sum / count;
+}
