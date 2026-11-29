@@ -214,6 +214,12 @@ export interface CeilingInput {
   /** Share of resource blocks this device got, 0..1, and which RAT it describes. */
   prbShare: number | null;
   prbSrc: Rat | null;
+  /**
+   * DL PRBs in use per RAT (the serving cell of each). When present they take
+   * precedence over prbShare/prbSrc, so in NSA the LTE anchor's share is applied
+   * to the LTE carrier and NR's to the NR carrier.
+   */
+  prbUsed?: { lte: number | null; nr: number | null };
   /** Live download, bits per second. */
   downBps: number | null;
   /** Receive chains with a usable level, per RAT (the fallback for layers). */
@@ -236,6 +242,12 @@ export interface CarrierEstimate {
   tdd: boolean;
   fullBps: number;
   basis: "measured" | "estimated";
+  /** DL PRBs this device got on this carrier, when the modem reports them. */
+  prbUsed: number | null;
+  /** prbUsed / nRb, 0..1, or null when unknown (secondary carriers of a RAT). */
+  share: number | null;
+  /** fullBps scaled by `share` while saturated, else fullBps. */
+  expectedBps: number;
 }
 
 export interface CeilingResult {
@@ -244,7 +256,8 @@ export interface CeilingResult {
   fullBps: number;
   /** `fullBps` scaled by the PRB share where a saturating download makes it valid. */
   expectedBps: number;
-  /** The share applied to `expectedBps`, or null when none was. */
+  /** The share applied to `expectedBps`, or null when none was. With per-RAT
+   *  readings this is the share of the fastest carrier that had one. */
   shareApplied: number | null;
   saturated: boolean;
   basis: "measured" | "estimated" | "mixed";
@@ -284,26 +297,45 @@ export function computeCeiling(input: CeilingInput): CeilingResult | null {
       rat: c.rat, band: c.band, bandwidthMhz: c.bandwidthMhz, nRb, layers, mcs,
       qm: e.qm, tdd, fullBps,
       basis: measuredMcs !== null && reading.layers !== null ? "measured" : "estimated",
+      prbUsed: null, share: null, expectedBps: fullBps,
     });
   }
   if (carriers.length === 0) return null;
 
-  const share =
-    saturated && input.prbShare !== null && input.prbSrc !== null
-      ? Math.min(1, Math.max(0, input.prbShare))
-      : null;
+  // The modem reports one PRB count per RAT: its serving cell, i.e. the first
+  // carrier of that RAT in the list (PCC for LTE, the primary NR cell).
+  const seen = new Set<Rat>();
+  for (const c of carriers) {
+    if (seen.has(c.rat)) continue;
+    seen.add(c.rat);
+    const used = input.prbUsed ? input.prbUsed[c.rat] : null;
+    if (used !== null && used !== undefined && Number.isFinite(used) && c.nRb > 0) {
+      c.prbUsed = used;
+      c.share = Math.min(1, Math.max(0, used / c.nRb));
+    } else if (!input.prbUsed && input.prbShare !== null && input.prbSrc === c.rat) {
+      c.share = Math.min(1, Math.max(0, input.prbShare));
+    }
+  }
+
   let full = 0;
   let expected = 0;
+  let applied: number | null = null;
+  let appliedBps = -1;
   for (const c of carriers) {
+    c.expectedBps = saturated && c.share !== null ? c.fullBps * c.share : c.fullBps;
     full += c.fullBps;
-    expected += share !== null && c.rat === input.prbSrc ? c.fullBps * share : c.fullBps;
+    expected += c.expectedBps;
+    if (saturated && c.share !== null && c.fullBps > appliedBps) {
+      applied = c.share;
+      appliedBps = c.fullBps;
+    }
   }
   const measured = carriers.filter((c) => c.basis === "measured").length;
   return {
     carriers,
     fullBps: full,
     expectedBps: expected,
-    shareApplied: share,
+    shareApplied: applied,
     saturated,
     basis:
       measured === carriers.length ? "measured" : measured === 0 ? "estimated" : "mixed",
@@ -467,6 +499,12 @@ export function ceilingInputFromStatus(status: ModemStatus | null | undefined): 
     nrScs: status.nr?.scs ?? null,
     prbShare: share,
     prbSrc: share === null ? null : (l1?.prb.src ?? null),
+    // Per-RAT counts when the backend publishes them (suncomm8+); otherwise the
+    // single prb object above is used.
+    prbUsed:
+      enabled && (l1?.lte.prb !== undefined || l1?.nr.prb !== undefined)
+        ? { lte: l1?.lte.prb ?? null, nr: l1?.nr.prb ?? null }
+        : undefined,
     downBps: down,
     usablePorts: {
       lte: usablePortCount(spa?.lte_rsrp, ah.lte),

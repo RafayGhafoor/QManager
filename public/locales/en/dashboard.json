@@ -628,7 +628,13 @@
       "single_carrier_detail": "A second carrier or a wider channel would raise the ceiling.",
       "lte_only": "No 5G carrier in use",
       "lte_only_detail": "Only 4G is carrying your traffic."
-    }
+    },
+    "carriers_title": "By carrier",
+    "carriers_hint": "Each band's own estimate from its width, modulation and MIMO layers. Resource blocks show how much of that carrier this router got, where the modem reports it; while downloading, the estimate is scaled to that share.",
+    "carrier_width": "{{mhz}} MHz",
+    "carrier_rb_used": "{{used}} / {{total}} RB ({{pct}}%)",
+    "carrier_rb_total": "{{total}} RB",
+    "combined": "Combined"
   },
   "services": {
     "title": "Services",

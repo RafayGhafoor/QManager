@@ -300,8 +300,8 @@ Main polling endpoint. Returns the cached modem status JSON (built by `qmanager_
   "l1": {
     "enabled": true,
     "age_s": 3,
-    "lte": { "mcs": 8, "ri": 1, "cqi": 5, "ul_mcs": 5 },
-    "nr": { "mcs": 1, "ri": 1, "cqi": 15, "ul_mcs": 25, "tx_power": 13 },
+    "lte": { "mcs": 8, "ri": 1, "cqi": 5, "ul_mcs": 5, "prb": 6.0, "prb_max": 12 },
+    "nr": { "mcs": 1, "ri": 1, "cqi": 15, "ul_mcs": 25, "tx_power": 13, "prb": 120.5, "prb_max": 133 },
     "prb": { "mean": 120.5, "max": 133, "n_rb": 133, "src": "nr" },
     "modem_dl_bps": 299388,
     "modem_ul_bps": 96672

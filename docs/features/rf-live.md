@@ -1,6 +1,6 @@
 # Live RF (`/cellular/live-metrics`)
 
-One-second radio readings while the page is open: synced quality-graded charts, distributions, SSB beam and cell tables, carriers, per-antenna RSRP, timing advance and path loss, a PRB panel and a spectral-efficiency estimate. It is the right-now sibling of Cell History (`/cellular/history`, the archive). It is AT-based on purpose: QMI is closed on this board, so [`live-signal.md`](live-signal.md) (QMI lane) cannot feed it.
+One-second radio readings while the page is open: synced quality-graded charts, distributions, SSB beam and cell tables, carriers, per-antenna RSRP, timing advance and path loss, a PRB panel and a spectral-efficiency estimate (per band and width: blocks in use, the full-carrier ceiling and the ceiling at this device's share while downloading, plus the combined figure). It is the right-now sibling of Cell History (`/cellular/history`, the archive). It is AT-based on purpose: QMI is closed on this board, so [`live-signal.md`](live-signal.md) (QMI lane) cannot feed it.
 
 ## Quick Reference
 
@@ -60,7 +60,7 @@ Reply formats (measured, [plan](../plans/2026-11-29-dashboard-v4.md)): `lte_csi`
 - `useRfLive`: lease renewed every 4 s, GET every 1 s, both stopped on a hidden tab, Pause and unmount. Status: `connecting | live | stale | modem_busy | paused | hidden | unavailable`. Silent: no toasts.
 - `buffer.ts`: ring of 600 points (10 min at 1 Hz) in memory only, stamped with the **browser** receive time (the router clock can read 1970 after boot). Window selector 1 / 5 / 10 min, Pause/Resume, Clear. A silence over 4 s cuts a null row so the line breaks.
 - Charts: `HistoryChart` with `live={{syncId, syncToleranceMs, formatTick, tooltip}}`: one crosshair for every chart, `HH:MM:SS` axis, tooltip with the second and the reading's quality colour, no entrance animation. Grades are `GRADES` from `quality-grade.ts` (same thresholds as Cell History).
-- Panels: header strip, throughput (area fill with a floored 100 Mbit/s scale), PRB share next to download, LTE and NR cards (RSRP, RSRQ, SINR, CQI, rank, DL/UL MCS, PUSCH power, PUCCH/SRS/PRACH as values), timing advance + path loss, beams and cells detected, carriers, per-antenna RSRP (`ANTENNA_PORTS`, `antennaHealth`), distributions (rank, CQI, DL MCS histograms; SINR vs MCS and PRB vs rate scatters), spectral-efficiency estimate.
+- Panels: header strip, throughput (area fill with a floored 100 Mbit/s scale), PRB share next to download (LTE anchor dashed and NR solid, each over its own carrier), LTE and NR cards (RSRP, RSRQ, SINR, CQI, rank, DL/UL MCS, PUSCH power, PUCCH/SRS/PRACH as values), timing advance + path loss, beams and cells detected, carriers, per-antenna RSRP (`ANTENNA_PORTS`, `antennaHealth`), distributions (rank, CQI, DL MCS histograms; SINR vs MCS and PRB vs rate scatters), spectral-efficiency estimate.
 
 ## Estimates and their sources (`calc.ts`)
 

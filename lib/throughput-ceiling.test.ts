@@ -175,6 +175,83 @@ describe("computeCeiling", () => {
   });
 });
 
+describe("per-RAT PRB (NSA: LTE anchor + NR)", () => {
+  const nsa = (over: Partial<CeilingInput> = {}) =>
+    base({
+      carriers: [
+        { rat: "lte", band: "B1", bandwidthMhz: 10, sinr: 10 },
+        { rat: "nr", band: "N41", bandwidthMhz: 50, sinr: 20 },
+      ],
+      lte: { mcs: 20, layers: 2 },
+      ...over,
+    });
+
+  it("applies each RAT's share to its own carrier while saturated", () => {
+    const r = computeCeiling(nsa({ prbUsed: { lte: 25, nr: 100 }, downBps: 200e6 }))!;
+    const [lte, nr] = r.carriers;
+    expect(lte.nRb).toBe(50);
+    expect(lte.share).toBeCloseTo(0.5, 6);
+    expect(lte.expectedBps).toBeCloseTo(lte.fullBps * 0.5, 0);
+    expect(nr.nRb).toBe(133);
+    expect(nr.share).toBeCloseTo(100 / 133, 6);
+    expect(r.expectedBps).toBeCloseTo(lte.expectedBps + nr.expectedBps, 0);
+    expect(r.fullBps).toBeCloseTo(lte.fullBps + nr.fullBps, 0);
+    // the busy-cell figure follows the fastest carrier with a share (NR)
+    expect(r.shareApplied).toBeCloseTo(100 / 133, 6);
+  });
+
+  it("shows shares but does not scale the ceiling while idle", () => {
+    const r = computeCeiling(nsa({ prbUsed: { lte: 6, nr: 2 }, downBps: 50_000 }))!;
+    expect(r.carriers[0].share).toBeCloseTo(6 / 50, 6);
+    expect(r.carriers[0].expectedBps).toBe(r.carriers[0].fullBps);
+    expect(r.expectedBps).toBe(r.fullBps);
+    expect(r.shareApplied).toBeNull();
+  });
+
+  it("a RAT without a reading keeps its full rate", () => {
+    const r = computeCeiling(nsa({ prbUsed: { lte: null, nr: 66.5 }, downBps: 200e6 }))!;
+    expect(r.carriers[0].share).toBeNull();
+    expect(r.carriers[0].expectedBps).toBe(r.carriers[0].fullBps);
+    expect(r.carriers[1].prbUsed).toBe(66.5);
+  });
+
+  it("only the first carrier of a RAT carries the reading", () => {
+    const r = computeCeiling(
+      nsa({
+        carriers: [
+          { rat: "lte", band: "B1", bandwidthMhz: 10, sinr: 10 },
+          { rat: "lte", band: "B3", bandwidthMhz: 20, sinr: 10 },
+        ],
+        prbUsed: { lte: 25, nr: null },
+        downBps: 200e6,
+      }),
+    )!;
+    expect(r.carriers[0].share).toBeCloseTo(0.5, 6);
+    expect(r.carriers[1].share).toBeNull();
+  });
+
+  it("status adapter reads l1.lte.prb / l1.nr.prb", () => {
+    const input = ceilingInputFromStatus({
+      network: {
+        type: "5G-NSA",
+        carrier_components: [
+          { type: "PCC", technology: "LTE", band: "B1", bandwidth_mhz: 10, sinr: 3 },
+          { type: "SCC", technology: "NR", band: "N41", bandwidth_mhz: 50, sinr: 30 },
+        ],
+      },
+      nr: { scs: 30 },
+      l1: {
+        enabled: true, age_s: 1,
+        lte: { mcs: 20, ri: 2, cqi: 10, ul_mcs: 5, prb: 30, prb_max: 50 },
+        nr: { mcs: 27, ri: 2, cqi: 15, ul_mcs: 25, tx_power: 10, prb: 120, prb_max: 133 },
+        prb: { mean: 120, max: 133, n_rb: 133, src: "nr" },
+        modem_dl_bps: null, modem_ul_bps: null,
+      },
+    } as never)!;
+    expect(input.prbUsed).toEqual({ lte: 30, nr: 120 });
+  });
+});
+
 describe("limitingFactors", () => {
   it("names the antenna cause behind a low rank and orders by loss", () => {
     const input = base({

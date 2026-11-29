@@ -27,16 +27,18 @@ import {
 // =============================================================================
 // PrbCard - this device's share of the carrier next to the rate it got
 // =============================================================================
-// PRBs in use over the carrier's total. It is NOT the cell's load: a small share
+// PRBs in use over each carrier's total. It is NOT the cell's load: a small share
 // while nobody downloads only means this device asked for little, which is why
-// the throughput sits beside it on its own axis. The carrier is the NR cell when
-// there is one (that is what carries the data in EN-DC), else the LTE cell. When
-// the width is not in the table the card plots the raw PRB count instead of
-// inventing a total.
+// the throughput sits beside it on its own axis. In EN-DC both the LTE anchor and
+// the NR cell report a count, so both are drawn (LTE dashed, NR solid), each as a
+// share of its own carrier. A leg whose width is not in the table shows its raw
+// count in the readout and is not plotted (no invented total).
 // =============================================================================
 
 const CEILING_FLOOR = 100;
 const CEILING_STEP = 50;
+
+type Leg = "lte" | "nr";
 
 export function PrbCard({
   latest,
@@ -50,26 +52,41 @@ export function PrbCard({
   windowEnd: number;
 }) {
   const { t } = useTranslation("cellular");
-  const useNr = latest.nr !== null && latest.nr !== undefined;
-  const maxPrb = useNr
-    ? nrMaxPrb(latest.nr?.bw_mhz, latest.nr?.scs_khz)
-    : lteMaxPrb(latest.lte?.bw_mhz);
-  const key = useNr ? "nr_prb" : "lte_prb";
-  const nowPrb = (useNr ? latest.nr?.prb : latest.lte?.prb) ?? null;
-  const share = prbShare(nowPrb, maxPrb);
+
+  // Both legs report a DL PRB count in NSA (the LTE anchor and the NR cell);
+  // each is shown as a share of its OWN carrier, never of the other one.
+  const legs = (["lte", "nr"] as const)
+    .filter((leg) => latest[leg] !== null && latest[leg] !== undefined)
+    .map((leg) => {
+      const cell = latest[leg];
+      const maxPrb =
+        leg === "nr" ? nrMaxPrb(cell?.bw_mhz, latest.nr?.scs_khz) : lteMaxPrb(cell?.bw_mhz);
+      const nowPrb = cell?.prb ?? null;
+      return { leg, maxPrb, nowPrb, share: prbShare(nowPrb, maxPrb), band: cell?.band ?? null };
+    });
+  const plotted = legs.filter((l) => l.maxPrb !== null);
 
   const rows = toRows(points, {
-    prb: (p) => {
-      const v = p[key];
-      if (v === null) return null;
-      return maxPrb === null ? v : Math.round((prbShare(v, maxPrb) ?? 0) * 10) / 10;
-    },
-    dl: (p) => (p.dl_bps === null ? null : Math.round(p.dl_bps / 1e4) / 100),
+    ...Object.fromEntries(
+      plotted.map((l) => [
+        `${l.leg}_share`,
+        (p: RfPoint) => {
+          const v = p[`${l.leg}_prb` as `${Leg}_prb`];
+          return v === null ? null : Math.round((prbShare(v, l.maxPrb) ?? 0) * 10) / 10;
+        },
+      ]),
+    ),
+    dl: (p: RfPoint) => (p.dl_bps === null ? null : Math.round(p.dl_bps / 1e4) / 100),
   });
 
   let maxDl = 0;
-  for (const row of rows) if (row.dl !== null && row.dl > maxDl) maxDl = row.dl;
+  for (const row of rows) {
+    const v = row.dl as number | null;
+    if (v !== null && v > maxDl) maxDl = v;
+  }
   const ceiling = Math.max(CEILING_FLOOR, Math.ceil(maxDl / CEILING_STEP) * CEILING_STEP);
+
+  const legName = (leg: Leg) => t(leg === "nr" ? "live_metrics.prb.leg_nr" : "live_metrics.prb.leg_lte");
 
   const plots: PlotSeries[] = [
     {
@@ -82,15 +99,17 @@ export function PrbCard({
       decimals: 2,
       opacity: 0.6,
     },
-    {
-      key: "prb",
-      label: maxPrb === null ? t("live_metrics.prb.count") : t("live_metrics.prb.share"),
-      color: SERIES_TONE.down,
-      unit: maxPrb === null ? "PRB" : "%",
-      decimals: maxPrb === null ? 0 : 1,
-    },
+    ...plotted.map<PlotSeries>((l) => ({
+      key: `${l.leg}_share`,
+      label: t("live_metrics.prb.leg_share", { leg: legName(l.leg) }),
+      color: SERIES_TONE[l.leg],
+      // LTE dashed, NR solid: the app-wide identity convention.
+      dash: l.leg === "lte" ? "6 3" : undefined,
+      unit: "%",
+      decimals: 1,
+    })),
   ];
-  const drawn = hasReading(rows, "prb");
+  const drawn = plotted.some((l) => hasReading(rows, `${l.leg}_share`));
 
   return (
     <section className={cn(CARD, FULL)}>
@@ -103,15 +122,17 @@ export function PrbCard({
       </header>
 
       <div className={READOUT.GRID}>
-        <PlainReadout
-          label={t("live_metrics.prb.in_use")}
-          value={maxPrb === null ? fmt(nowPrb) : `${fmt(nowPrb)} / ${maxPrb}`}
-        />
-        <PlainReadout
-          label={t("live_metrics.prb.share")}
-          value={share === null ? fmt(null) : fmt(share, 0)}
-          unit="%"
-        />
+        {legs.map((l) => (
+          <PlainReadout
+            key={l.leg}
+            label={t("live_metrics.prb.leg_in_use", { leg: legName(l.leg) })}
+            value={
+              l.maxPrb === null
+                ? fmt(l.nowPrb)
+                : `${fmt(l.nowPrb)} / ${l.maxPrb}${l.share === null ? "" : ` · ${fmt(l.share, 0)}%`}`
+            }
+          />
+        ))}
         <PlainReadout
           label={t("live_metrics.throughput.download")}
           value={mbps(points[points.length - 1]?.dl_bps)}
@@ -127,9 +148,9 @@ export function PrbCard({
           series={plots}
           windowStart={windowStart}
           windowEnd={windowEnd}
-          leftDomain={maxPrb === null ? null : [0, 100]}
+          leftDomain={[0, 100]}
           rightDomain={[0, ceiling]}
-          leftUnit={maxPrb === null ? null : "%"}
+          leftUnit="%"
           className={CHART_BOX_TALL}
           ariaLabel={t("live_metrics.prb.title")}
         />

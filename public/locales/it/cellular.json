@@ -2871,7 +2871,11 @@
       "hint": "La quota di blocchi di risorse della portante usata da questo dispositivo. Finché nessuno scarica, una quota piccola significa solo che ha chiesto poco; dice qualcosa sulla cella solo quando il collegamento è saturo.",
       "in_use": "Blocchi in uso",
       "share": "Quota della portante",
-      "count": "Blocchi di risorse"
+      "count": "Blocchi di risorse",
+      "leg_lte": "LTE",
+      "leg_nr": "5G",
+      "leg_in_use": "Blocchi {{leg}} in uso",
+      "leg_share": "Quota portante {{leg}}"
     },
     "radio": {
       "lte_title": "Ancora LTE",
@@ -2961,10 +2965,12 @@
       "measured_peak": "Picco misurato",
       "radio": "Radio",
       "layers": "Strati",
-      "carrier_prb": "Blocchi della portante",
+      "carrier_prb": "Blocchi in uso",
       "estimate": "Limite stimato",
       "per_hz": "Efficienza",
-      "note": "Solo una stima: presume che ogni blocco della portante vada a questo dispositivo e una quota di downlink tipica sulle bande a divisione di tempo."
+      "note": "Solo una stima. Il limite presume che ogni blocco di ciascuna portante vada a questo dispositivo e una quota downlink tipica sulle bande a divisione di tempo; «alla tua quota» riduce ogni portante ai blocchi realmente ottenuti, e solo durante un download.",
+      "at_share": "Alla tua quota",
+      "combined_share": "Totale alla tua quota"
     }
   }
 }

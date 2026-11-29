@@ -80,12 +80,17 @@ _L1_NMCS_S=0; _L1_NMCS_N=0; _L1_NRI_MAX=""; _L1_NUL=""
 _L1_NCQI_S=0; _L1_NCQI_N=0
 _L1_PRB_S=0; _L1_PRB_N=0; _L1_PRB_MAX=""
 _L1_PRB_SRC=""             # RAT the accumulated PRB readings came from: N (nr5g_csi_ext) / L (lte_csi_ext)
+# Per-RAT PRB windows (live view only): in NSA both carriers report a DL PRB
+# count, so the LTE anchor's share is kept next to the NR one.
+_L1_LP_S=0; _L1_LP_N=0; _L1_LP_MAX=""
+_L1_NP_S=0; _L1_NP_N=0; _L1_NP_MAX=""
 _L1_DL_S=0; _L1_UL_S=0; _L1_BPS_N=0
 # latest answered exchange (live view); _L1_LV_MONO = uptime s of it, "" = never
 _L1_LV_MONO=""
 _L1_LV_LMCS=""; _L1_LV_LRI=""; _L1_LV_LCQI=""; _L1_LV_LUL=""
 _L1_LV_NMCS=""; _L1_LV_NRI=""; _L1_LV_NCQI=""; _L1_LV_NUL=""; _L1_LV_NTX=""
 _L1_LV_PRB=""; _L1_LV_PRBSRC=""; _L1_LV_DL=""; _L1_LV_UL=""
+_L1_LV_LPRB=""; _L1_LV_NPRB=""
 # PRBs in the serving carrier and the RAT it was derived for (N / L), set by the
 # poller's cell-history row (which owns the bandwidth table); "" = unknown.
 _L1_LV_NRB=""; _L1_LV_NRBSRC=""
@@ -109,6 +114,7 @@ l1_en=false; l1_age=null
 l1_lte_mcs=null; l1_lte_ri=null; l1_lte_cqi=null; l1_lte_ul=null
 l1_nr_mcs=null; l1_nr_ri=null; l1_nr_cqi=null; l1_nr_ul=null; l1_nr_tx=null
 l1_prb_mean=null; l1_prb_max=null; l1_prb_nrb=null; l1_prb_src=""
+l1_lte_prb=null; l1_lte_prb_max=null; l1_nr_prb=null; l1_nr_prb_max=null
 l1_dl_bps=null; l1_ul_bps=null
 
 # The poller defines these; stubs keep the lib loadable on its own (tests).
@@ -125,6 +131,8 @@ l1_accum_reset() {
     _L1_NMCS_S=0; _L1_NMCS_N=0; _L1_NRI_MAX=""; _L1_NUL=""
     _L1_NCQI_S=0; _L1_NCQI_N=0
     _L1_PRB_S=0; _L1_PRB_N=0; _L1_PRB_MAX=""; _L1_PRB_SRC=""
+    _L1_LP_S=0; _L1_LP_N=0; _L1_LP_MAX=""
+    _L1_NP_S=0; _L1_NP_N=0; _L1_NP_MAX=""
     _L1_DL_S=0; _L1_UL_S=0; _L1_BPS_N=0
     _L1_NTX_S=0; _L1_NTX_N=0
 }
@@ -135,6 +143,7 @@ l1_live_reset() {
     _L1_LV_LMCS=""; _L1_LV_LRI=""; _L1_LV_LCQI=""; _L1_LV_LUL=""
     _L1_LV_NMCS=""; _L1_LV_NRI=""; _L1_LV_NCQI=""; _L1_LV_NUL=""; _L1_LV_NTX=""
     _L1_LV_PRB=""; _L1_LV_PRBSRC=""; _L1_LV_DL=""; _L1_LV_UL=""
+    _L1_LV_LPRB=""; _L1_LV_NPRB=""
     _L1_LV_NRB=""; _L1_LV_NRBSRC=""
 }
 
@@ -279,6 +288,14 @@ _l1_accum() {
         _L1_PRB_S=$((_L1_PRB_S + _la_prb)); _L1_PRB_N=$((_L1_PRB_N + 1))
         _l1_max "$_L1_PRB_MAX" "$_la_prb"; _L1_PRB_MAX="$_LM"
     fi
+    if [ -n "$_L1_P_LPRB" ]; then
+        _L1_LP_S=$((_L1_LP_S + _L1_P_LPRB)); _L1_LP_N=$((_L1_LP_N + 1))
+        _l1_max "$_L1_LP_MAX" "$_L1_P_LPRB"; _L1_LP_MAX="$_LM"
+    fi
+    if [ -n "$_L1_P_NPRB" ]; then
+        _L1_NP_S=$((_L1_NP_S + _L1_P_NPRB)); _L1_NP_N=$((_L1_NP_N + 1))
+        _l1_max "$_L1_NP_MAX" "$_L1_P_NPRB"; _L1_NP_MAX="$_LM"
+    fi
     if [ -n "$_L1_P_NTX" ]; then _L1_NTX_S=$((_L1_NTX_S + _L1_P_NTX)); _L1_NTX_N=$((_L1_NTX_N + 1)); fi
     if [ -n "$_L1_P_DL" ]; then
         _L1_DL_S=$((_L1_DL_S + _L1_P_DL)); _L1_UL_S=$((_L1_UL_S + _L1_P_UP)); _L1_BPS_N=$((_L1_BPS_N + 1))
@@ -367,6 +384,7 @@ _l1_live_store() {
         *)            _L1_LV_PRB="$_L1_P_LPRB"; _L1_LV_PRBSRC=L ;;
     esac
     [ -n "$_L1_LV_PRB" ] || _L1_LV_PRBSRC=""
+    _L1_LV_LPRB="$_L1_P_LPRB"; _L1_LV_NPRB="$_L1_P_NPRB"
     _L1_LV_DL="$_L1_P_DL"; _L1_LV_UL="$_L1_P_UP"
     _L1_LV_MONO="${_MONO_TOP:-0}"
 }
@@ -381,6 +399,7 @@ l1_live_get() {
     l1_lte_mcs=null; l1_lte_ri=null; l1_lte_cqi=null; l1_lte_ul=null
     l1_nr_mcs=null; l1_nr_ri=null; l1_nr_cqi=null; l1_nr_ul=null; l1_nr_tx=null
     l1_prb_mean=null; l1_prb_max=null; l1_prb_nrb=null; l1_prb_src=""
+    l1_lte_prb=null; l1_lte_prb_max=null; l1_nr_prb=null; l1_nr_prb_max=null
     l1_dl_bps=null; l1_ul_bps=null
     [ "$L1_ENABLED" = "1" ] || return 0
     l1_en=true
@@ -406,6 +425,19 @@ l1_live_get() {
         if [ -n "$_L1_LV_NRB" ] && [ "$_L1_LV_NRBSRC" = "$_L1_LV_PRBSRC" ]; then
             l1_prb_nrb="$_L1_LV_NRB"
         fi
+    fi
+    # Per-RAT DL PRB (window mean, else the latest reading), so the UI can show
+    # the LTE anchor's share next to NR's in NSA. n_rb per carrier is derived by
+    # the UI from the carrier bandwidth.
+    if [ "$_L1_LP_N" -gt 0 ]; then
+        _l1_mean_dec "$_L1_LP_S" "$_L1_LP_N"; l1_lte_prb="$_LM"; l1_lte_prb_max="${_L1_LP_MAX:-null}"
+    elif [ -n "$_L1_LV_LPRB" ]; then
+        l1_lte_prb="$_L1_LV_LPRB"; l1_lte_prb_max="$_L1_LV_LPRB"
+    fi
+    if [ "$_L1_NP_N" -gt 0 ]; then
+        _l1_mean_dec "$_L1_NP_S" "$_L1_NP_N"; l1_nr_prb="$_LM"; l1_nr_prb_max="${_L1_NP_MAX:-null}"
+    elif [ -n "$_L1_LV_NPRB" ]; then
+        l1_nr_prb="$_L1_LV_NPRB"; l1_nr_prb_max="$_L1_LV_NPRB"
     fi
 }
 

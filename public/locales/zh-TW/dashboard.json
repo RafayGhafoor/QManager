@@ -628,7 +628,13 @@
       "single_carrier_detail": "增加載波或更寬的通道會提高上限。",
       "lte_only": "未使用 5G 載波",
       "lte_only_detail": "目前只有 4G 在承載您的流量。"
-    }
+    },
+    "carriers_title": "依載波",
+    "carriers_hint": "每個頻段依其頻寬、調變方式與 MIMO 層數單獨估算。資源區塊顯示本路由器在該載波取得的份額（若數據機有回報）；下載時，估算值依該份額縮放。",
+    "carrier_width": "{{mhz}} MHz",
+    "carrier_rb_used": "{{used}} / {{total}} RB（{{pct}}%）",
+    "carrier_rb_total": "{{total}} RB",
+    "combined": "合計"
   },
   "services": {
     "title": "服務",

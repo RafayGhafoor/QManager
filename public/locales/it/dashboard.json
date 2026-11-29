@@ -628,7 +628,13 @@
       "single_carrier_detail": "Una seconda portante o un canale più largo alzerebbe il massimo.",
       "lte_only": "Nessuna portante 5G in uso",
       "lte_only_detail": "Solo il 4G sta portando il tuo traffico."
-    }
+    },
+    "carriers_title": "Per portante",
+    "carriers_hint": "La stima di ogni banda in base a larghezza, modulazione e livelli MIMO. I blocchi di risorse indicano quanta parte di quella portante ha ottenuto il router, quando il modem lo riporta; durante un download la stima viene ridotta a quella quota.",
+    "carrier_width": "{{mhz}} MHz",
+    "carrier_rb_used": "{{used}} / {{total}} RB ({{pct}}%)",
+    "carrier_rb_total": "{{total}} RB",
+    "combined": "Totale"
   },
   "services": {
     "title": "Servizi",

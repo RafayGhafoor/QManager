@@ -26,6 +26,7 @@ import {
 } from "@/components/ui/material-symbol";
 import { MetricBar } from "@/components/ui/metric-bar";
 import { Skeleton } from "@/components/ui/skeleton";
+import { Tag } from "@/components/ui/tag";
 import { formatBitRate } from "@/lib/bit-rate";
 import {
   ceilingInputFromStatus,
@@ -88,6 +89,69 @@ function rate(t: TFunction, bps: number | null): string {
   const f = formatBitRate(bps);
   if (!f) return ABSENT;
   return `${f.value} ${t(f.unit === "mbit" ? "traffic.unit_mbit" : "traffic.unit_kbit")}`;
+}
+
+/** Band label as the rest of the app writes it: "B1" for LTE, "n41" for NR. */
+function bandLabel(rat: "lte" | "nr", band: string): string {
+  const num = band.replace(/^[A-Za-z]+/, "");
+  return rat === "nr" ? `n${num}` : `B${num}`;
+}
+
+/**
+ * Per-carrier breakdown: band and width, this device's resource blocks on that
+ * carrier where the modem reports them (both legs in NSA), the carrier's own
+ * estimate, then the combined figure the ceiling above is made of.
+ */
+function CarrierBreakdown({
+  ceiling,
+  t,
+}: {
+  ceiling: NonNullable<ReturnType<typeof computeCeiling>>;
+  t: TFunction;
+}) {
+  return (
+    <div className="flex flex-col gap-1.5">
+      <h3 className="inline-flex items-center gap-1 text-[13px] font-semibold text-on-surface-variant">
+        {t("limiting.carriers_title")}
+        <HintIcon label={t("limiting.carriers_title")}>{t("limiting.carriers_hint")}</HintIcon>
+      </h3>
+      <ul className="flex flex-col gap-1">
+        {ceiling.carriers.map((c, i) => (
+          <li
+            key={`${c.rat}-${c.band}-${i}`}
+            className="flex min-h-7 items-center justify-between gap-3 text-[13px]/5"
+          >
+            <span className="flex min-w-0 flex-wrap items-center gap-1.5">
+              <Tag variant={c.rat}>{bandLabel(c.rat, c.band)}</Tag>
+              <span className="tabular-nums text-on-surface-variant">
+                {t("limiting.carrier_width", { mhz: c.bandwidthMhz })}
+              </span>
+              <span className="tabular-nums text-on-surface-variant">
+                {c.prbUsed !== null && c.share !== null
+                  ? t("limiting.carrier_rb_used", {
+                      used: Math.round(c.prbUsed),
+                      total: c.nRb,
+                      pct: Math.round(c.share * 100),
+                    })
+                  : t("limiting.carrier_rb_total", { total: c.nRb })}
+              </span>
+            </span>
+            <span className="shrink-0 tabular-nums font-semibold text-on-surface">
+              ~{rate(t, c.expectedBps)}
+            </span>
+          </li>
+        ))}
+        {ceiling.carriers.length > 1 ? (
+          <li className="flex min-h-7 items-center justify-between gap-3 border-t border-border pt-1 text-[13px]/5">
+            <span className="font-semibold text-on-surface-variant">{t("limiting.combined")}</span>
+            <span className="shrink-0 tabular-nums font-semibold text-on-surface">
+              ~{rate(t, ceiling.expectedBps)}
+            </span>
+          </li>
+        ) : null}
+      </ul>
+    </div>
+  );
 }
 
 function listPorts(indexes: number[], locale: string): string {
@@ -294,6 +358,8 @@ export function LimitingSpeedCard({ status, isLoading, modemReachable }: Props) 
           ) : !ceiling.saturated && !l1Off ? (
             <span className="text-xs text-on-surface-variant">{t("limiting.idle_note")}</span>
           ) : null}
+
+          <CarrierBreakdown ceiling={ceiling} t={t} />
         </div>
 
         <div className="flex min-w-0 flex-col gap-3">

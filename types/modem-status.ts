@@ -88,6 +88,10 @@ export interface L1Status {
     ri: number | null;
     cqi: number | null;
     ul_mcs: number | null;
+    /** DL PRBs this device got on the LTE serving cell (minute mean, else the
+     *  last reading). Kept in NSA too, next to NR's. Absent on older backends. */
+    prb?: number | null;
+    prb_max?: number | null;
   };
   nr: {
     mcs: number | null;
@@ -96,6 +100,9 @@ export interface L1Status {
     ul_mcs: number | null;
     /** NR uplink transmit power, dBm. */
     tx_power: number | null;
+    /** DL PRBs this device got on the NR serving cell. Absent on older backends. */
+    prb?: number | null;
+    prb_max?: number | null;
   };
   prb: {
     /** PRBs in use: mean of the current minute, else the last reading. */

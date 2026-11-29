@@ -628,7 +628,13 @@
       "single_carrier_detail": "Carrier kedua atau kanal yang lebih lebar akan menaikkan batas atas.",
       "lte_only": "Tidak ada carrier 5G yang digunakan",
       "lte_only_detail": "Hanya 4G yang membawa lalu lintas Anda."
-    }
+    },
+    "carriers_title": "Per carrier",
+    "carriers_hint": "Perkiraan tiap band dari lebar, modulasi, dan lapisan MIMO-nya. Blok sumber daya menunjukkan berapa bagian carrier itu yang didapat router ini, jika modem melaporkannya; saat mengunduh, perkiraan diskalakan ke bagian tersebut.",
+    "carrier_width": "{{mhz}} MHz",
+    "carrier_rb_used": "{{used}} / {{total}} RB ({{pct}}%)",
+    "carrier_rb_total": "{{total}} RB",
+    "combined": "Gabungan"
   },
   "services": {
     "title": "Layanan",

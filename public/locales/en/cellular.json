@@ -2878,7 +2878,11 @@
       "hint": "The share of the carrier's resource blocks this device used. While nobody is downloading, a small share only means it asked for little; it says something about the cell only while the link is saturated.",
       "in_use": "Blocks in use",
       "share": "Carrier share",
-      "count": "Resource blocks"
+      "count": "Resource blocks",
+      "leg_lte": "LTE",
+      "leg_nr": "5G",
+      "leg_in_use": "{{leg}} blocks in use",
+      "leg_share": "{{leg}} carrier share"
     },
     "radio": {
       "lte_title": "LTE anchor",
@@ -2968,10 +2972,12 @@
       "measured_peak": "Measured peak",
       "radio": "Radio",
       "layers": "Layers",
-      "carrier_prb": "Carrier blocks",
+      "carrier_prb": "Blocks in use",
       "estimate": "Estimated ceiling",
       "per_hz": "Efficiency",
-      "note": "Estimate only: it assumes every block of the carrier goes to this device and a typical downlink share on time-split bands."
+      "note": "Estimate only. The ceiling assumes every block of each carrier goes to this device and a typical downlink share on time-split bands; “at your share” scales each carrier by the blocks this device actually got, and only while it is downloading.",
+      "at_share": "At your share",
+      "combined_share": "Combined at your share"
     }
   }
 }

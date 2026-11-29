@@ -2871,7 +2871,11 @@
       "hint": "Persentase blok sumber daya carrier yang dipakai perangkat ini. Saat tidak ada yang mengunduh, persentase kecil hanya berarti perangkat meminta sedikit; angka ini baru bermakna soal sel ketika tautan jenuh.",
       "in_use": "Blok terpakai",
       "share": "Bagian carrier",
-      "count": "Blok sumber daya"
+      "count": "Blok sumber daya",
+      "leg_lte": "LTE",
+      "leg_nr": "5G",
+      "leg_in_use": "Blok {{leg}} terpakai",
+      "leg_share": "Bagian carrier {{leg}}"
     },
     "radio": {
       "lte_title": "Jangkar LTE",
@@ -2961,10 +2965,12 @@
       "measured_peak": "Puncak terukur",
       "radio": "Radio",
       "layers": "Layer",
-      "carrier_prb": "Blok carrier",
+      "carrier_prb": "Blok terpakai",
       "estimate": "Batas perkiraan",
       "per_hz": "Efisiensi",
-      "note": "Hanya perkiraan: mengasumsikan setiap blok carrier diberikan ke perangkat ini dan porsi downlink yang umum pada pita pembagian waktu."
+      "note": "Hanya perkiraan. Batas atas mengasumsikan setiap blok tiap carrier diberikan ke perangkat ini dan bagian downlink yang umum pada band pembagian waktu; “pada bagianmu” menskalakan tiap carrier sesuai blok yang benar-benar didapat perangkat ini, dan hanya saat mengunduh.",
+      "at_share": "Pada bagianmu",
+      "combined_share": "Gabungan pada bagianmu"
     }
   }
 }

@@ -267,6 +267,7 @@ sc_base() {
     l1_lte_mcs=8; l1_lte_ri=1; l1_lte_cqi=5; l1_lte_ul=5
     l1_nr_mcs=1; l1_nr_ri=1; l1_nr_cqi=15; l1_nr_ul=25; l1_nr_tx=13
     l1_prb_mean="120.5"; l1_prb_max=133; l1_prb_nrb=133; l1_prb_src=nr
+    l1_lte_prb="6.0"; l1_lte_prb_max=12; l1_nr_prb="120.5"; l1_nr_prb_max=133
     l1_dl_bps=299388; l1_ul_bps=96672
     cl_lte=false
     cl_nr=false
@@ -401,6 +402,7 @@ sc_livenull() {
     l1_lte_mcs=null; l1_lte_ri=null; l1_lte_cqi=null; l1_lte_ul=null
     l1_nr_mcs=null; l1_nr_ri=null; l1_nr_cqi=null; l1_nr_ul=null; l1_nr_tx=null
     l1_prb_mean=null; l1_prb_max=null; l1_prb_nrb=null; l1_prb_src=""
+    l1_lte_prb=null; l1_lte_prb_max=null; l1_nr_prb=null; l1_nr_prb_max=null
     l1_dl_bps=null; l1_ul_bps=null
     cl_lte=null; cl_nr=null; cl_age=null
 }
@@ -409,6 +411,7 @@ sc_livelocked() {
     cl_lte=true; cl_nr=true; cl_age=0
     l1_prb_src=lte; l1_prb_nrb=100
     l1_nr_tx=-3
+    l1_lte_prb="33.5"; l1_lte_prb_max=50; l1_nr_prb=120; l1_nr_prb_max=133
     tr_rx_bps=0; tr_tx_bps=0; tr_interval="15.3"
 }
 sc_liveunset() {
@@ -416,6 +419,7 @@ sc_liveunset() {
     sc_base
     tr_iface=""; tr_rx_bps=""; tr_tx_bps=""; tr_interval=""; tr_ts=""
     l1_en=""; l1_age=""; l1_lte_mcs=""; l1_nr_tx=""; l1_prb_mean=""; l1_prb_src=""
+    l1_lte_prb=""; l1_nr_prb_max=""
     l1_dl_bps=""; cl_lte=""; cl_nr=""; cl_age=""
 }
 
@@ -432,7 +436,7 @@ run_named() {
     write_cache_jq "$PH_TMP/a.json" 2>/dev/null
     _wc_compose_pf "$PH_TMP/b.json"
     for _s in a b; do
-        if jq -e '(.traffic == {"iface":"rmnet_mhi0.1","rx_bps":1234567,"tx_bps":89012,"interval_s":2.0,"ts":1760000000}) and (.l1 == {"enabled":true,"age_s":3,"lte":{"mcs":8,"ri":1,"cqi":5,"ul_mcs":5},"nr":{"mcs":1,"ri":1,"cqi":15,"ul_mcs":25,"tx_power":13},"prb":{"mean":120.5,"max":133,"n_rb":133,"src":"nr"},"modem_dl_bps":299388,"modem_ul_bps":96672}) and (.cell_lock == {"lte":false,"nr":false,"age_s":12})' "$PH_TMP/$_s.json" >/dev/null 2>&1; then
+        if jq -e '(.traffic == {"iface":"rmnet_mhi0.1","rx_bps":1234567,"tx_bps":89012,"interval_s":2.0,"ts":1760000000}) and (.l1 == {"enabled":true,"age_s":3,"lte":{"mcs":8,"ri":1,"cqi":5,"ul_mcs":5,"prb":6.0,"prb_max":12},"nr":{"mcs":1,"ri":1,"cqi":15,"ul_mcs":25,"tx_power":13,"prb":120.5,"prb_max":133},"prb":{"mean":120.5,"max":133,"n_rb":133,"src":"nr"},"modem_dl_bps":299388,"modem_ul_bps":96672}) and (.cell_lock == {"lte":false,"nr":false,"age_s":12})' "$PH_TMP/$_s.json" >/dev/null 2>&1; then
             PH_PASS=$((PH_PASS + 1))
         else
             PH_FAIL=$((PH_FAIL + 1))

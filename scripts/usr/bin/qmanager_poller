@@ -550,6 +550,7 @@ else
         l1_lte_mcs=null; l1_lte_ri=null; l1_lte_cqi=null; l1_lte_ul=null
         l1_nr_mcs=null; l1_nr_ri=null; l1_nr_cqi=null; l1_nr_ul=null; l1_nr_tx=null
         l1_prb_mean=null; l1_prb_max=null; l1_prb_nrb=null; l1_prb_src=""
+        l1_lte_prb=null; l1_lte_prb_max=null; l1_nr_prb=null; l1_nr_prb_max=null
         l1_dl_bps=null; l1_ul_bps=null
     }
     l1_row_get() {
@@ -3342,6 +3343,8 @@ _wc_compose_pf() {
     _kN ri "$l1_lte_ri" null
     _kN cqi "$l1_lte_cqi" null
     _kN ul_mcs "$l1_lte_ul" null
+    _kN prb "$l1_lte_prb" null
+    _kN prb_max "$l1_lte_prb_max" null
     _kE
     _kO nr
     _kN mcs "$l1_nr_mcs" null
@@ -3349,6 +3352,8 @@ _wc_compose_pf() {
     _kN cqi "$l1_nr_cqi" null
     _kN ul_mcs "$l1_nr_ul" null
     _kN tx_power "$l1_nr_tx" null
+    _kN prb "$l1_nr_prb" null
+    _kN prb_max "$l1_nr_prb_max" null
     _kE
     _kO prb
     _kN mean "$l1_prb_mean" null
@@ -3521,6 +3526,10 @@ write_cache_jq() {
         --argjson l1_nu "${l1_nr_ul:-null}" \
         --argjson l1_nt "${l1_nr_tx:-null}" \
         --argjson l1_pm "${l1_prb_mean:-null}" \
+        --argjson l1_lp "${l1_lte_prb:-null}" \
+        --argjson l1_lpx "${l1_lte_prb_max:-null}" \
+        --argjson l1_np "${l1_nr_prb:-null}" \
+        --argjson l1_npx "${l1_nr_prb_max:-null}" \
         --argjson l1_px "${l1_prb_max:-null}" \
         --argjson l1_pn "${l1_prb_nrb:-null}" \
         --arg l1_ps "$l1_prb_src" \
@@ -3656,8 +3665,8 @@ write_cache_jq() {
             },
             l1: {
                 enabled: $l1_en, age_s: $l1_age,
-                lte: {mcs: $l1_lm, ri: $l1_lr, cqi: $l1_lc, ul_mcs: $l1_lu},
-                nr: {mcs: $l1_nm, ri: $l1_nr_ri, cqi: $l1_nc, ul_mcs: $l1_nu, tx_power: $l1_nt},
+                lte: {mcs: $l1_lm, ri: $l1_lr, cqi: $l1_lc, ul_mcs: $l1_lu, prb: $l1_lp, prb_max: $l1_lpx},
+                nr: {mcs: $l1_nm, ri: $l1_nr_ri, cqi: $l1_nc, ul_mcs: $l1_nu, tx_power: $l1_nt, prb: $l1_np, prb_max: $l1_npx},
                 prb: {mean: $l1_pm, max: $l1_px, n_rb: $l1_pn,
                       src: (if $l1_ps == "" then null else $l1_ps end)},
                 modem_dl_bps: $l1_dl, modem_ul_bps: $l1_ul

@@ -254,6 +254,8 @@ eq "live: nr mcs/ri/cqi/ul/tx" "$l1_nr_mcs/$l1_nr_ri/$l1_nr_cqi/$l1_nr_ul/$l1_nr
 eq "live: modem up/down are bits/s as reported" "$l1_dl_bps/$l1_ul_bps" "299388/96672"
 eq "live: prb source is the NR carrier in NSA" "$l1_prb_src" nr
 eq "live: prb mean (window of one reading)" "$l1_prb_mean/$l1_prb_max" "2.0/2"
+eq "live: per-RAT prb, LTE anchor kept in NSA" "$l1_lte_prb/$l1_lte_prb_max" "6.0/6"
+eq "live: per-RAT prb, NR" "$l1_nr_prb/$l1_nr_prb_max" "2.0/2"
 eq "live: n_rb null until the row path supplies it" "$l1_prb_nrb" null
 _L1_LV_NRB=133; _L1_LV_NRBSRC=N
 l1_live_get
@@ -268,6 +270,7 @@ l1_accum_reset
 l1_live_get
 eq "live survives a row write (mcs)" "$l1_nr_mcs" 1
 eq "live survives a row write (prb falls back to the last reading)" "$l1_prb_mean/$l1_prb_max" "2/2"
+eq "live survives a row write (per-RAT prb falls back too)" "$l1_lte_prb/$l1_nr_prb" "6/2"
 
 # the latest sample replaces the previous one, absent fields go back to null
 FAKE_RAW='+QNWCFG: "lte_csi_ext",1,8,1,5,0,18,6,2
