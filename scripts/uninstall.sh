@@ -768,8 +768,8 @@ remove_config() {
         info "Removed SMS sent log"
     fi
     # Speed test archive (written by qmanager_speedtest_run on every completed test).
-    if [ -f /usrdata/qmanager/speedtest_history.jsonl ]; then
-        rm -f /usrdata/qmanager/speedtest_history.jsonl /usrdata/qmanager/speedtest_history.jsonl.*
+    if [ -f /usrdata/qmanager/speedtest_history.jsonl ] || [ -f /usrdata/qmanager/speedtest_last_scheduled ]; then
+        rm -f /usrdata/qmanager/speedtest_history.jsonl /usrdata/qmanager/speedtest_history.jsonl.* /usrdata/qmanager/speedtest_last_scheduled
         info "Removed /usrdata/qmanager/speedtest_history.jsonl (speed test archive)"
     fi
     # Data Used counter (written by the poller's data_used.sh lib).

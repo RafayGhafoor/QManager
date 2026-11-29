@@ -44,6 +44,9 @@ command -v qlog_error >/dev/null 2>&1 || qlog_error() { :; }
 # --- Tunables (env-overridable so tools/speedtest-test can shrink them) -------
 ST_SUPERVISOR="${ST_SUPERVISOR:-/usr/bin/qmanager_speedtest_run}"
 ST_HISTORY_FILE="${ST_HISTORY_FILE:-/usrdata/qmanager/speedtest_history.jsonl}"
+# Last scheduled START, on flash: failed runs are never archived, so without it a
+# failing schedule would retry every hour after a reboot. One write per run.
+ST_SCHED_STAMP="${ST_SCHED_STAMP:-${ST_HISTORY_FILE%/*}/speedtest_last_scheduled}"
 ST_STATUS_JSON="${ST_STATUS_JSON:-/tmp/qmanager_status.json}"
 ST_ROUTE_FILE="${ST_ROUTE_FILE:-/proc/net/route}"
 ST_MAX_RUN_S="${ST_MAX_RUN_S:-150}"        # hard ceiling for one run
@@ -498,6 +501,9 @@ _st_start_locked() {
           "$ST_TIMEOUT" "$ST_CANCEL" "$ST_PID_FILE"
     printf 'trigger=%s\nserver=%s\n' "$_ss_trig" "$_ss_sid" > "$ST_META"
     st_now > "$ST_DIR/last_$_ss_trig"
+    if [ "$_ss_trig" = scheduled ]; then
+        st_now > "$ST_SCHED_STAMP.tmp" 2>/dev/null && mv -f "$ST_SCHED_STAMP.tmp" "$ST_SCHED_STAMP" 2>/dev/null
+    fi
 
     # Detach in a subshell (pure POSIX). The spawner records $! itself, so the
     # pid is known at once instead of being awaited from a file.
@@ -676,6 +682,11 @@ st_last_ts() {
         read -r _lt_a < "$ST_DIR/last_$1" 2>/dev/null
     fi
     case "$_lt_a" in ''|*[!0-9]*) _lt_a="" ;; esac
+    _lt_p=""
+    if [ "$1" = scheduled ] && [ -f "$ST_SCHED_STAMP" ]; then
+        read -r _lt_p < "$ST_SCHED_STAMP" 2>/dev/null
+    fi
+    case "$_lt_p" in ''|*[!0-9]*) _lt_p="" ;; esac
     _lt_b=""
     if [ -s "$ST_HISTORY_FILE" ]; then
         _lt_b=$(tail -n 100 "$ST_HISTORY_FILE" 2>/dev/null | awk -v t="\"trigger\":\"$1\"" '
@@ -684,7 +695,7 @@ st_last_ts() {
     fi
     case "$_lt_b" in ''|*[!0-9]*) _lt_b="" ;; esac
     _lt_r=""
-    for _lt_c in "$_lt_a" "$_lt_b"; do
+    for _lt_c in "$_lt_a" "$_lt_p" "$_lt_b"; do
         [ -n "$_lt_c" ] || continue
         [ "$_lt_c" -ge "$ST_SANE_EPOCH" ] || continue
         if [ -z "$_lt_r" ] || [ "$_lt_c" -gt "$_lt_r" ]; then _lt_r="$_lt_c"; fi
