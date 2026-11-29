@@ -594,7 +594,10 @@
     "toast_saved": "Limite salvato.",
     "toast_failed": "Impossibile salvare il limite.",
     "toast_cleared": "Limite rimosso.",
-    "toast_clear_failed": "Impossibile rimuovere il limite."
+    "toast_clear_failed": "Impossibile rimuovere il limite.",
+    "error_title": "Impossibile leggere l'uso dati",
+    "error_description": "I totali tornano quando il router risponde di nuovo.",
+    "retry": "Riprova"
   },
   "limiting": {
     "title": "Cosa limita la velocità",
@@ -673,5 +676,47 @@
     "dismiss": "Ignora",
     "toast_saved": "Fuso orario del router impostato su {{zone}}.",
     "toast_failed": "Impossibile cambiare il fuso orario."
+  },
+  "disclosure": {
+    "more": "Altro",
+    "less": "Meno"
+  },
+  "trend": {
+    "better": "In miglioramento",
+    "worse": "In peggioramento",
+    "same": "Stabile",
+    "tip": "Ultimi 15 min rispetto ai 45 precedenti: {{delta}} {{unit}}"
+  },
+  "glance": {
+    "aria": "Connessione in sintesi",
+    "network": "Rete",
+    "speed": "Velocità",
+    "signal": "Segnale",
+    "latency": "Latenza"
+  },
+  "customize": {
+    "button": "Personalizza",
+    "title": "Personalizza la dashboard",
+    "description": "Scegli quali schede mostrare e in quale ordine. Salvato solo in questo browser.",
+    "reset": "Ripristina predefinito",
+    "done": "Fine",
+    "toast_reset": "Layout della dashboard ripristinato.",
+    "move_up": "Sposta {{name}} su",
+    "move_down": "Sposta {{name}} giù",
+    "show": "Mostra {{name}}",
+    "hide": "Nascondi {{name}}",
+    "moved": "{{name}} spostato in posizione {{position}} di {{total}}",
+    "cards": {
+      "network": "Stato della rete",
+      "signal": "Segnale (4G e 5G)",
+      "device-info": "Informazioni sul dispositivo",
+      "carrier-aggregation": "Aggregazione portanti",
+      "limiting-speed": "Cosa limita la velocità",
+      "device-metrics": "Dispositivo e velocità",
+      "connection-quality": "Qualità della connessione",
+      "recent-activities": "Attività recenti",
+      "services": "Servizi",
+      "signal-history": "Monitoraggio della qualità del segnale"
+    }
   }
 }

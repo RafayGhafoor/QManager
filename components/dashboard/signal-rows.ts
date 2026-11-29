@@ -9,6 +9,8 @@ import {
   SINR_THRESHOLDS,
 } from "@/types/modem-status";
 
+import type { SignalTrends } from "@/hooks/use-dashboard-trends";
+
 import { ABSENT } from "./shapes";
 import {
   type RadioFamily,
@@ -168,6 +170,7 @@ export function buildSignalRows(
       value: fmt(source.liveRsrp ? wholeDb(source.rsrp) : source.rsrp, "dBm"),
       rawValue: source.rsrp,
       thresholds: RSRP_THRESHOLDS,
+      metric: "rsrp",
       live: source.liveRsrp,
     },
     {
@@ -175,6 +178,8 @@ export function buildSignalRows(
       value: fmt(source.liveRsrq ? wholeDb(source.rsrq) : source.rsrq, "dB"),
       rawValue: source.rsrq,
       thresholds: RSRQ_THRESHOLDS,
+      metric: "rsrq",
+      detail: true,
       live: source.liveRsrq,
     },
     {
@@ -182,6 +187,7 @@ export function buildSignalRows(
       value: fmt(source.liveSinr ? wholeDb(source.sinr) : source.sinr, "dB"),
       rawValue: source.sinr,
       thresholds: SINR_THRESHOLDS,
+      metric: "sinr",
       live: source.liveSinr,
     },
   ];
@@ -201,10 +207,12 @@ export function buildSignalRows(
         { label: t("signal_status.band"), value: band, asIdentity: true },
         {
           label: t("signal_status.arfcn"),
+          detail: true,
           value: nr?.arfcn?.toString() ?? ABSENT,
         },
         {
           label: t("signal_status.pci"),
+          detail: true,
           value: nr?.pci?.toString() ?? ABSENT,
         },
         ...trio,
@@ -212,6 +220,7 @@ export function buildSignalRows(
         // off it — 30 kHz is not better or worse than 15. Identifier, last.
         {
           label: t("signal_status.scs"),
+          detail: true,
           value: fmt(nr?.scs, "kHz"),
         },
       ],
@@ -243,10 +252,12 @@ export function buildSignalRows(
       { label: t("signal_status.band"), value: band, asIdentity: true },
       {
         label: t("signal_status.earfcn"),
+        detail: true,
         value: lte?.earfcn?.toString() ?? ABSENT,
       },
       {
         label: t("signal_status.pci"),
+        detail: true,
         value: lte?.pci?.toString() ?? ABSENT,
       },
       ...trio.slice(0, 2),
@@ -258,10 +269,30 @@ export function buildSignalRows(
       // announced with no quality word.
       {
         label: t("signal_status.rssi"),
+        detail: true,
         value: fmt(liveRssi ? wholeDb(live!.rssi) : lte?.rssi, "dBm"),
         live: liveRssi,
       },
       ...trio.slice(2),
     ],
+  };
+}
+
+/**
+ * Attaches the hour-over-hour trend to the RSRP and SINR rows. Rows without a
+ * trend (RSRQ, RSSI, identifiers) and a missing trend are left exactly as built.
+ */
+export function withTrends(
+  model: SignalCardModel,
+  trends: SignalTrends | null | undefined,
+): SignalCardModel {
+  if (!trends || (!trends.rsrp && !trends.sinr)) return model;
+  return {
+    ...model,
+    rows: model.rows.map((row) =>
+      row.metric === "rsrp" || row.metric === "sinr"
+        ? { ...row, trend: trends[row.metric] }
+        : row,
+    ),
   };
 }

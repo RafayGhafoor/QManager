@@ -1,5 +1,6 @@
 "use client";
 
+import React from "react";
 import { motion } from "motion/react";
 import { useTranslation } from "react-i18next";
 import { Tag, type TagVariant } from "@/components/ui/tag";
@@ -18,7 +19,9 @@ import { MetricBar } from "@/components/ui/metric-bar";
 import { Skeleton } from "@/components/ui/skeleton";
 import { SwapLabel } from "@/components/ui/swap-label";
 import { TickGroup } from "@/components/ui/tick-group";
+import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
+import type { Trend } from "@/lib/trend";
 
 import {
   RSRP_THRESHOLDS,
@@ -29,6 +32,7 @@ import {
 import { TickingValue } from "@/components/ui/ticking-value";
 import { getValueColorClass } from "./signal-card-utils";
 import { staggerRows, staggerRowItem } from "@/lib/motion";
+import { TrendArrow } from "./trend-arrow";
 import {
   ABSENT,
   CARD_DESC,
@@ -102,6 +106,16 @@ export interface SignalStatusRow {
   asIdentity?: boolean;
   /** Fed by the 1 Hz live overlay: rendered without the value tick. */
   live?: boolean;
+  /** Which of the serving trio this row is; the trend arrow keys on it. */
+  metric?: "rsrp" | "rsrq" | "sinr";
+  /** Last 15 min against the 45 before; absent until the archive can say. */
+  trend?: Trend | null;
+  /**
+   * A row a phone can do without at a glance (channel, cell id, RSRQ, RSSI,
+   * subcarrier spacing). Narrow layouts tuck these behind the Details toggle;
+   * from a container 36rem wide up every row shows.
+   */
+  detail?: boolean;
 }
 
 interface SignalStatusCardProps {
@@ -146,6 +160,7 @@ export function SignalStatusCard({
   family,
 }: SignalStatusCardProps) {
   const { t } = useTranslation("dashboard");
+  const [expanded, setExpanded] = React.useState(false);
   const stateDisplay = getStateDisplay(state);
   const isInactive = state === "inactive";
   const quality = isInactive ? "none" : getSignalQuality(rsrp, RSRP_THRESHOLDS);
@@ -154,6 +169,7 @@ export function SignalStatusCard({
   // which the Data-Ink Rule forbids for identity: identity is ink, outline and
   // disc only, never a large tinted block. See DESIGN.md > The three layers.
   const identityVariant: TagVariant = family === "nr" ? "nr" : "lte";
+  const hasDetail = rows.some((r) => r.detail);
 
   if (isLoading) {
     return (
@@ -254,7 +270,9 @@ export function SignalStatusCard({
           measurement instead of on a silent slot. */}
       <TickGroup>
         <motion.dl
-          className="grid gap-1.5"
+          // `minmax(0,1fr)`: an auto track sizes to the widest row's min-content,
+          // and a card narrower than that spilled its rows past its own padding.
+          className="grid grid-cols-[minmax(0,1fr)] gap-1.5"
           // Variants only, no initial/animate: this cascade INHERITS the
           // page-wide clock in home-component.tsx. Declaring its own would
           // detach it and start a second clock, which is the defect the
@@ -305,14 +323,23 @@ export function SignalStatusCard({
               <motion.div
                 key={row.label}
                 variants={staggerRowItem}
-                className={ROW.ROOT}
+                className={cn(
+                  ROW.ROOT,
+                  row.detail && !expanded && "@max-xl/main:hidden",
+                )}
               >
                 {/* 13px/600 per the mock. The `/5` pins line-height to 20px so
                     the row stays exactly 40px tall and the skeleton's `h-10`
                     keeps matching — an arbitrary font-size would otherwise
                     inherit whatever leading the card sits in. */}
-                <dt className={cn(ROW.KEY, "text-on-surface-variant")}>
-                  {row.label}
+                <dt
+                  className={cn(
+                    ROW.KEY,
+                    "flex min-w-0 items-center gap-1 text-on-surface-variant",
+                  )}
+                >
+                  <span className="truncate">{row.label}</span>
+                  {row.trend ? <TrendArrow trend={row.trend} unit="dB" /> : null}
                 </dt>
                 {/* An identity pill wrapping a placeholder dash reads as a broken
                     chip rather than as absent data, so a missing band falls back
@@ -339,7 +366,7 @@ export function SignalStatusCard({
                   // colour is the `quick` clock; only containers get `standard`.
                   <dd
                     className={cn(
-                      "m-0 flex items-center gap-2.5 transition-colors duration-(--duration-quick) ease-quick",
+                      "m-0 flex items-center gap-2.5 @max-xs/card:gap-1.5 transition-colors duration-(--duration-quick) ease-quick",
                       ROW.VALUE,
                       valueColor,
                     )}
@@ -361,7 +388,10 @@ export function SignalStatusCard({
                         40px — measured on the rendered node, not read off the
                         class string. */}
                     {isMeasurement && (
-                      <div className={LANE} aria-hidden="true">
+                      <div
+                        className={cn(LANE, "@max-xs/card:w-8")}
+                        aria-hidden="true"
+                      >
                         <MetricBar
                           value={rowPercent}
                           max={100}
@@ -386,7 +416,9 @@ export function SignalStatusCard({
                         width — an ARFCN is longer than "8 dB" and must not be
                         clipped to match it. */}
                     <span
-                      className={cn(isMeasurement && "w-[4.75rem] text-right")}
+                      className={cn(
+                        isMeasurement && "w-[4.75rem] text-right @max-xs/card:w-16",
+                      )}
                     >
                       {/* Keyed on the rendered string rather than `rawValue`: the
                           quality thresholds mean a raw RSRP can drift by a tenth
@@ -418,6 +450,26 @@ export function SignalStatusCard({
           })}
         </motion.dl>
       </TickGroup>
+
+      {/* Phone-first disclosure: at a glance a narrow page wants band, RSRP and
+          SINR; the channel, cell id and the rest are one tap away. The toggle
+          only exists where rows can hide. */}
+      {hasDetail ? (
+        <Button
+          type="button"
+          variant="ghost"
+          className="self-start text-on-surface-variant @xl/main:hidden"
+          aria-expanded={expanded}
+          onClick={() => setExpanded((v) => !v)}
+        >
+          <MaterialSymbol
+            name="expand_more"
+            size={18}
+            className={cn(expanded && "rotate-180")}
+          />
+          {expanded ? t("disclosure.less") : t("disclosure.more")}
+        </Button>
+      ) : null}
     </Card>
   );
 }

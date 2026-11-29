@@ -46,6 +46,9 @@ import {
 import { formatClock } from "@/lib/chart-time";
 import { staggerRowItem, staggerRows } from "@/lib/motion";
 import { cn } from "@/lib/utils";
+import { GRADES, gradeBarTone, gradeQuality } from "@/lib/quality-grade";
+import type { Trend } from "@/lib/trend";
+import { TrendArrow } from "./trend-arrow";
 
 import {
   ABSENT,
@@ -92,15 +95,16 @@ const ConnectionQualityDialog = dynamic(
 const FALLBACK_DEGRADED_MS = QUALITY_FALLBACK_CUTS.LATENCY_MS;
 const FALLBACK_DEGRADED_LOSS_PCT = QUALITY_FALLBACK_CUTS.LOSS_PCT;
 
-/** Jitter grading in ms, tuned for cellular scheduling variance. */
-const JITTER_STEADY_MS = 15;
-const JITTER_ROUGH_MS = 40;
-
 /** Fixed jitter full-scale, so bar height means the same thing every poll. */
 const JITTER_TRACK_MAX_MS = 80;
 
-/** Latency bar full-scale as a multiple of the profile's cut (cut lands at 80%). */
-const LATENCY_BAR_SCALE = 1.25;
+/**
+ * Latency bar full-scale: 1.25x the shared "fair" line (`GRADES.lat`), so the
+ * line lands at 80% and a reading nearing Poor reads long. The bar's tone
+ * grades from the same table Cell History uses; the poller's profile cut still
+ * drives the reachability strip's verdict, which is a different question.
+ */
+const LATENCY_BAR_MAX_MS = GRADES.lat.fair * 1.25;
 
 // --- Bucketing ---------------------------------------------------------------
 
@@ -249,9 +253,14 @@ const CELL_TONE: Record<BucketTone, string> = {
 
 /** Tone grades the jitter value; bar height encodes it, so colour is never alone. */
 function jitterTone(ms: number): string {
-  if (ms >= JITTER_ROUGH_MS) return "bg-destructive";
-  if (ms >= JITTER_STEADY_MS) return "bg-warning";
-  return "bg-success";
+  switch (gradeQuality(ms, GRADES.jit)) {
+    case "poor":
+      return "bg-destructive";
+    case "fair":
+      return "bg-warning";
+    default:
+      return "bg-success";
+  }
 }
 
 /** The ICMP verdict only. A DNS answer never turns "Unreachable" into anything softer. */
@@ -438,35 +447,36 @@ function BucketStrip({
 // --- Latency row -------------------------------------------------------------
 
 /** A null value reaches MetricBar untouched, so "no reading" is an empty track.
- *  Amber from the configured latency cut (as on the strip), red from twice it.
- *  Full scale is 1.25x the cut, so the cut sits at 80% and nearing it reads long;
- *  past full scale the bar stays full and colour carries amber → red. */
+ *  Tone comes from the shared latency grade (green to 60 ms, amber to 100 ms,
+ *  red beyond); past full scale the bar stays full and colour carries it. */
 function LatencyRow({
   icon,
   label,
   value,
   unit,
-  cutMs,
+  trend,
 }: {
   icon: MaterialSymbolName;
   label: string;
   value: number | null;
   unit: string;
-  cutMs: number;
+  /** Last 15 min against the 45 before; the arrow is absent without one. */
+  trend?: Trend | null;
 }) {
   return (
     <div className="flex h-5 items-center gap-2">
       <MaterialSymbol name={icon} size={16} className="shrink-0 text-on-surface-variant" />
-      <span className="min-w-0 grow truncate text-[13px] font-semibold text-on-surface-variant">
-        {label}
+      <span className="flex min-w-0 grow items-center gap-1 text-[13px] font-semibold text-on-surface-variant">
+        <span className="truncate">{label}</span>
+        {trend ? <TrendArrow trend={trend} unit={unit} /> : null}
       </span>
       <span className={QUALITY.LANE}>
         <MetricBar
           value={value}
-          max={cutMs * LATENCY_BAR_SCALE}
-          warnAt={cutMs}
-          dangerAt={cutMs * 2}
-          baseTone="success"
+          max={LATENCY_BAR_MAX_MS}
+          warnAt={Number.POSITIVE_INFINITY}
+          dangerAt={Number.POSITIVE_INFINITY}
+          colorOverride={gradeBarTone(value, GRADES.lat, "success")}
           track="surface-container-high"
         />
       </span>
@@ -535,14 +545,21 @@ interface ConnectionQualityProps {
   connectivity: ConnectivityStatus | null;
   isLoading: boolean;
   modemReachable: boolean;
+  /** Latency over the last 15 min against the 45 before; null until known. */
+  latencyTrend?: Trend | null;
 }
 
 const ConnectionQualityComponent = ({
   connectivity,
   isLoading,
   modemReachable,
+  latencyTrend = null,
 }: ConnectionQualityProps) => {
   const { t } = useTranslation("dashboard");
+  // Phone-first disclosure: a narrow page keeps the verdict, the two latency
+  // rows, the reachability strip and the footer; the rest is one tap away.
+  const [showMore, setShowMore] = React.useState(false);
+  const moreHidden = showMore ? "" : "@max-xl/main:hidden";
   const { data: history } = useLatencyHistory();
   const [fullViewOpen, setFullViewOpen] = React.useState(false);
   // The dialog mounts on first open and stays, so its range survives a close.
@@ -688,7 +705,7 @@ const ConnectionQualityComponent = ({
         label={t("connection_quality.internet")}
         value={latencyMs}
         unit={t("connection_quality.unit_ms")}
-        cutMs={latencyCut ?? FALLBACK_DEGRADED_MS}
+        trend={latencyTrend}
       />
       {hasDnsField ? (
         <LatencyRow
@@ -696,11 +713,10 @@ const ConnectionQualityComponent = ({
           label={t("connection_quality.dns")}
           value={dnsMs}
           unit={t("connection_quality.unit_ms")}
-          cutMs={latencyCut ?? FALLBACK_DEGRADED_MS}
         />
       ) : null}
       {probeTarget ? (
-        <div className="flex h-5 items-center gap-2">
+        <div className={cn("flex h-5 items-center gap-2", moreHidden)}>
           <MaterialSymbol name="radar" size={16} className="shrink-0 text-on-surface-variant" />
           <span className="min-w-0 grow truncate text-[13px] font-semibold text-on-surface-variant">
             {t("connection_quality.probing")}
@@ -711,7 +727,7 @@ const ConnectionQualityComponent = ({
         </div>
       ) : null}
       {hasOutageField ? (
-        <div className="flex h-5 items-center gap-2">
+        <div className={cn("flex h-5 items-center gap-2", moreHidden)}>
           <MaterialSymbol name="history" size={16} className="shrink-0 text-on-surface-variant" />
           <span className="min-w-0 grow truncate text-[13px] font-semibold text-on-surface-variant">
             {t("connection_quality.last_outage")}
@@ -841,8 +857,26 @@ const ConnectionQualityComponent = ({
     <motion.div className="flex flex-1 flex-col gap-3" variants={staggerRows}>
       <motion.div variants={staggerRowItem}>{latencyTile}</motion.div>
       <motion.div variants={staggerRowItem}>{reachStrip}</motion.div>
-      <motion.div variants={staggerRowItem}>{jitterStrip}</motion.div>
+      <motion.div variants={staggerRowItem} className={moreHidden}>
+        {jitterStrip}
+      </motion.div>
       <motion.div variants={staggerRowItem}>{axis}</motion.div>
+      <motion.div variants={staggerRowItem} className="@xl/main:hidden">
+        <Button
+          type="button"
+          variant="ghost"
+          className="text-on-surface-variant"
+          aria-expanded={showMore}
+          onClick={() => setShowMore((v) => !v)}
+        >
+          <MaterialSymbol
+            name="expand_more"
+            size={18}
+            className={cn(showMore && "rotate-180")}
+          />
+          {showMore ? t("disclosure.less") : t("disclosure.more")}
+        </Button>
+      </motion.div>
       <motion.div
         variants={staggerRowItem}
         className="mt-auto grid grid-cols-3 gap-2 border-t border-surface-container-high pt-3"

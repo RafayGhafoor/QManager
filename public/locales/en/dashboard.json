@@ -594,7 +594,10 @@
     "toast_saved": "Quota saved.",
     "toast_failed": "Couldn't save the quota.",
     "toast_cleared": "Quota removed.",
-    "toast_clear_failed": "Couldn't remove the quota."
+    "toast_clear_failed": "Couldn't remove the quota.",
+    "error_title": "Couldn't read data usage",
+    "error_description": "The totals return once the router answers again.",
+    "retry": "Retry"
   },
   "limiting": {
     "title": "What's limiting speed",
@@ -673,5 +676,47 @@
     "dismiss": "Dismiss",
     "toast_saved": "Router time zone set to {{zone}}.",
     "toast_failed": "Couldn't change the time zone."
+  },
+  "disclosure": {
+    "more": "More",
+    "less": "Less"
+  },
+  "trend": {
+    "better": "Improving",
+    "worse": "Getting worse",
+    "same": "Steady",
+    "tip": "Last 15 min vs previous 45 min: {{delta}} {{unit}}"
+  },
+  "glance": {
+    "aria": "Connection at a glance",
+    "network": "Network",
+    "speed": "Speed",
+    "signal": "Signal",
+    "latency": "Latency"
+  },
+  "customize": {
+    "button": "Customize",
+    "title": "Customize dashboard",
+    "description": "Choose which cards show and in what order. Saved in this browser only.",
+    "reset": "Reset to default",
+    "done": "Done",
+    "toast_reset": "Dashboard layout reset.",
+    "move_up": "Move {{name}} up",
+    "move_down": "Move {{name}} down",
+    "show": "Show {{name}}",
+    "hide": "Hide {{name}}",
+    "moved": "{{name}} moved to position {{position}} of {{total}}",
+    "cards": {
+      "network": "Network status",
+      "signal": "Signal (4G and 5G)",
+      "device-info": "Device information",
+      "carrier-aggregation": "Carrier aggregation",
+      "limiting-speed": "What's limiting speed",
+      "device-metrics": "Device and speed",
+      "connection-quality": "Connection quality",
+      "recent-activities": "Recent activities",
+      "services": "Services",
+      "signal-history": "Signal quality monitor"
+    }
   }
 }

@@ -20,7 +20,9 @@ import type {
 // runs from install; there is no reset.
 //
 // The sampler refreshes every 30 s; 10 s keeps the card within a third of a
-// sample. A failed poll keeps the last value; `data` is null until a sample
+// sample. A failed poll keeps the last value and sets `error` (cleared by the
+// next good answer), so a surface with nothing to show can say the read failed
+// instead of passing it off as "no totals yet". `data` is null until a sample
 // exists or while the counter is unavailable.
 //
 // `daily` (router-local-date totals, oldest first, today last) and `quota` come
@@ -47,6 +49,12 @@ export interface UseDataUsedReturn {
   /** Monthly quota, null until the first answer (or from an older backend). */
   quota: DataQuota | null;
   isLoading: boolean;
+  /**
+   * True while the last read failed (transport, HTTP status or an unsuccessful
+   * envelope). The last good `data`, `daily` and `quota` stay; a consumer with
+   * nothing to show renders its error state and offers `refresh`.
+   */
+  error: boolean;
   isSaving: boolean;
   setQuota: (request: SetQuotaRequest) => Promise<DataUsedMutationResult>;
   refresh: () => Promise<void>;
@@ -69,6 +77,7 @@ export function useDataUsed(): UseDataUsedReturn {
   const [daily, setDaily] = useState<DailyUsage[]>([]);
   const [quota, setQuotaState] = useState<DataQuota | null>(null);
   const [isLoading, setIsLoading] = useState(true);
+  const [error, setError] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
   const mountedRef = useRef(true);
   const inFlightRef = useRef(false);
@@ -86,8 +95,10 @@ export function useDataUsed(): UseDataUsedReturn {
         if (json.daily) setDaily(json.daily);
         if (json.quota) setQuotaState(json.quota);
       }
+      setError(!json.success);
     } catch {
-      // Keep the last value; the next poll retries.
+      // Keep the last value, say the read failed; the next poll retries.
+      if (mountedRef.current) setError(true);
     } finally {
       inFlightRef.current = false;
       if (mountedRef.current) setIsLoading(false);
@@ -139,5 +150,14 @@ export function useDataUsed(): UseDataUsedReturn {
     };
   }, [fetchData]);
 
-  return { data, daily, quota, isLoading, isSaving, setQuota, refresh: fetchData };
+  return {
+    data,
+    daily,
+    quota,
+    isLoading,
+    error,
+    isSaving,
+    setQuota,
+    refresh: fetchData,
+  };
 }

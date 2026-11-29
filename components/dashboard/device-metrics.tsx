@@ -59,6 +59,7 @@ import {
   type MaterialSymbolName,
 } from "@/components/ui/material-symbol";
 import { cn } from "@/lib/utils";
+import { GRADES, gradeBarTone, isPastGood } from "@/lib/quality-grade";
 
 interface DeviceMetricsComponentProps {
   deviceData: DeviceStatus | null;
@@ -85,11 +86,8 @@ interface DeviceMetricsComponentProps {
   liveNrTa?: number | null;
 }
 
-// --- Warning thresholds ---
-const TEMP_WARN = 60; // °C
-const TEMP_DANGER = 75; // °C
-const CPU_WARN = 70; // percentage
-const CPU_DANGER = 90; // percentage
+// Temperature, CPU and memory grade from the shared table (`lib/quality-grade.ts`,
+// the one Cell History uses), so a meter here and a chart there cannot disagree.
 
 /** `initializing` has no entry on purpose: it falls back to the generic label. */
 const PHASE_LABEL_KEY: Partial<Record<SpeedtestPhase, string>> = {
@@ -239,9 +237,9 @@ const DeviceMetricsComponent = ({
   // The chip may not fire off a photograph: a temperature we cannot re-read is
   // not evidence the modem is still hot, and a warning nobody can refresh is
   // worse than no warning at all.
-  const isTempHigh = !unreachable && temp !== null && temp >= TEMP_WARN;
+  const isTempHigh = !unreachable && temp !== null && isPastGood(temp, GRADES.temp);
   // CPU is /proc/stat on the box serving this page, so its chip is not gated.
-  const isCpuHigh = cpu !== null && cpu >= CPU_WARN;
+  const isCpuHigh = cpu !== null && isPastGood(cpu, GRADES.cpu);
   const memPct = memTotal > 0 ? (memUsed / memTotal) * 100 : 0;
 
   const [speedtestOpen, setSpeedtestOpen] = useState(false);
@@ -373,8 +371,9 @@ const DeviceMetricsComponent = ({
             <MetricBar
               value={unreachable ? null : temp}
               max={100}
-              warnAt={TEMP_WARN}
-              dangerAt={TEMP_DANGER}
+              warnAt={Number.POSITIVE_INFINITY}
+              dangerAt={Number.POSITIVE_INFINITY}
+              colorOverride={gradeBarTone(unreachable ? null : temp, GRADES.temp, "success")}
               // A cool modem is good news, not merely not-yet-bad — so the
               // meter reads green below the warn line and still escalates to
               // amber and red above it.
@@ -407,8 +406,9 @@ const DeviceMetricsComponent = ({
             <MetricBar
               value={cpu}
               max={100}
-              warnAt={CPU_WARN}
-              dangerAt={CPU_DANGER}
+              warnAt={Number.POSITIVE_INFINITY}
+              dangerAt={Number.POSITIVE_INFINITY}
+              colorOverride={gradeBarTone(cpu, GRADES.cpu, "primary")}
               track="surface-container-high"
               index={1}
             />
@@ -432,8 +432,9 @@ const DeviceMetricsComponent = ({
             <MetricBar
               value={memTotal > 0 ? memPct : null}
               max={100}
-              warnAt={70}
-              dangerAt={90}
+              warnAt={Number.POSITIVE_INFINITY}
+              dangerAt={Number.POSITIVE_INFINITY}
+              colorOverride={gradeBarTone(memTotal > 0 ? memPct : null, GRADES.mem, "primary")}
               track="surface-container-high"
               index={2}
             />

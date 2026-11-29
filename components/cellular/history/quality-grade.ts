@@ -7,87 +7,23 @@
 // which antenna, LTE vs NR) stays on the dash pattern and the label, never on
 // the hue of a graded line.
 //
-// Thresholds:
-//  * RSRP / RSRQ / SINR / latency: the app's own thresholds (types/modem-status),
-//    so a chart and the dashboard meter can never disagree about "fair".
-//  * Everything else: product brackets, not standards - CQI 7 is where 16QAM
-//    starts, MCS 10/20 roughly separate QPSK / 16-64QAM / 256QAM operation, a
-//    TX power within ~3 dB of the 23 dBm class limit means the uplink is out of
-//    headroom (cell edge), loss above 2 % is felt by real-time traffic.
+// The thresholds themselves live in `lib/quality-grade.ts` (shared with the
+// dashboard); this module adds the colour half.
 // =============================================================================
 
-import {
-  LATENCY_THRESHOLDS,
-  RSRP_THRESHOLDS,
-  RSRQ_THRESHOLDS,
-  SINR_THRESHOLDS,
-  type SignalQuality,
-  type SignalThresholds,
-} from "@/types/modem-status";
 import { qualityStrokeVar } from "@/components/cellular/signal-quality-display";
+import {
+  GRADES,
+  gradeFor,
+  gradeQuality,
+  type Grade,
+  type GradedMetric,
+} from "@/lib/quality-grade";
 
-/**
- * `higher`: value >= excellent is excellent, >= good is good, >= fair is fair,
- * below is poor. `lower`: value <= excellent is excellent, <= good ..., above
- * fair is poor.
- */
-export interface Grade {
-  dir: "higher" | "lower";
-  excellent: number;
-  good: number;
-  fair: number;
-}
-
-const fromSignal = (t: SignalThresholds): Grade => ({
-  dir: "higher",
-  excellent: t.excellent,
-  good: t.good,
-  fair: t.fair,
-});
-
-export const GRADES = {
-  rsrp: fromSignal(RSRP_THRESHOLDS),
-  rsrq: fromSignal(RSRQ_THRESHOLDS),
-  sinr: fromSignal(SINR_THRESHOLDS),
-  lte_cqi: { dir: "higher", excellent: 12, good: 10, fair: 7 },
-  nr_cqi: { dir: "higher", excellent: 12, good: 10, fair: 7 },
-  lte_mcs: { dir: "higher", excellent: 24, good: 20, fair: 10 },
-  nr_mcs: { dir: "higher", excellent: 24, good: 20, fair: 10 },
-  ul_mcs: { dir: "higher", excellent: 24, good: 20, fair: 10 },
-  tx_power: { dir: "lower", excellent: 5, good: 12, fair: 20 },
-  nr_tx_power: { dir: "lower", excellent: 5, good: 12, fair: 20 },
-  lat: {
-    dir: "lower",
-    excellent: LATENCY_THRESHOLDS.excellent,
-    good: LATENCY_THRESHOLDS.good,
-    fair: LATENCY_THRESHOLDS.fair,
-  },
-  jit: { dir: "lower", excellent: 5, good: 15, fair: 30 },
-  loss: { dir: "lower", excellent: 0, good: 0.5, fair: 2 },
-  temp: { dir: "lower", excellent: 50, good: 60, fair: 75 },
-  cpu: { dir: "lower", excellent: 50, good: 70, fair: 90 },
-  mem: { dir: "lower", excellent: 60, good: 80, fair: 92 },
-} as const satisfies Record<string, Grade>;
-
-export type GradedMetric = keyof typeof GRADES;
-
-export function gradeFor(metric: string): Grade | undefined {
-  return (GRADES as Record<string, Grade>)[metric];
-}
-
-export function gradeQuality(value: number | null | undefined, grade: Grade): SignalQuality {
-  if (value === null || value === undefined || !Number.isFinite(value)) return "none";
-  if (grade.dir === "higher") {
-    if (value >= grade.excellent) return "excellent";
-    if (value >= grade.good) return "good";
-    if (value >= grade.fair) return "fair";
-    return "poor";
-  }
-  if (value <= grade.excellent) return "excellent";
-  if (value <= grade.good) return "good";
-  if (value <= grade.fair) return "fair";
-  return "poor";
-}
+// The grading table moved to `lib/quality-grade.ts` so the dashboard grades from
+// the same numbers; it is re-exported here so the history imports are unchanged.
+export { GRADES, gradeFor, gradeQuality };
+export type { Grade, GradedMetric };
 
 /** The stroke/fill colour of one reading. */
 export function gradeColor(value: number | null | undefined, grade: Grade): string {
