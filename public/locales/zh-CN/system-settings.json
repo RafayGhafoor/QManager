@@ -414,6 +414,10 @@
       "action": "完成安装",
       "description_unknown": "在运行 {{version}} 期间有一次安装没有完成，因此已安装的文件可能是混杂的。重新安装可让本调制解调器回到一个确定的版本。"
     },
+    "space": {
+      "title": "可用空间不足，无法更新",
+      "description": "此调制解调器有 {{free}} MB 可用空间，而更新需要 {{required}} MB。请释放空间后重试。"
+    },
     "states": {
       "loading": {
         "status": "正在检查更新",

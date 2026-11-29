@@ -414,6 +414,10 @@
       "action": "Selesaikan pemasangan",
       "description_unknown": "Sebuah pemasangan tidak selesai sementara yang berjalan adalah {{version}}, jadi berkas yang terpasang mungkin tercampur. Memasang ulang mengembalikan modem ini ke build yang pasti."
     },
+    "space": {
+      "title": "Ruang kosong tidak cukup untuk memperbarui",
+      "description": "Modem ini memiliki {{free}} MB ruang kosong, sedangkan pembaruan membutuhkan {{required}} MB. Kosongkan ruang, lalu coba lagi."
+    },
     "states": {
       "loading": {
         "status": "Memeriksa pembaruan",

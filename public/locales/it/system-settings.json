@@ -414,6 +414,10 @@
       "action": "Completa l'installazione",
       "description_unknown": "Un'installazione non è stata completata mentre è in esecuzione {{version}}, quindi i file installati potrebbero essere misti. Reinstallare riporta questo modem su una build nota."
     },
+    "space": {
+      "title": "Spazio libero insufficiente per aggiornare",
+      "description": "Questo modem ha {{free}} MB liberi e l'aggiornamento ne richiede {{required}}. Libera spazio e riprova."
+    },
     "states": {
       "loading": {
         "status": "Controllo degli aggiornamenti",

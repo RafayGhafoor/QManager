@@ -414,6 +414,10 @@
       "action": "Finish the install",
       "description_unknown": "An install did not finish while {{version}} is running, so the installed files may be mixed. Reinstalling puts this modem back on a known build."
     },
+    "space": {
+      "title": "Not enough free space to update",
+      "description": "This modem has {{free}} MB free and an update needs {{required}} MB. Free some space, then try again."
+    },
     "states": {
       "loading": {
         "status": "Checking for updates",

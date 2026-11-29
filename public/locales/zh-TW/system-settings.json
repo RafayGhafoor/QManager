@@ -414,6 +414,10 @@
       "action": "完成安裝",
       "description_unknown": "在執行 {{version}} 期間有一次安裝沒有完成，因此已安裝的檔案可能是混雜的。重新安裝可讓本數據機回到一個確定的版本。"
     },
+    "space": {
+      "title": "可用空間不足，無法更新",
+      "description": "此數據機有 {{free}} MB 可用空間，而更新需要 {{required}} MB。請釋出空間後重試。"
+    },
     "states": {
       "loading": {
         "status": "正在檢查更新",

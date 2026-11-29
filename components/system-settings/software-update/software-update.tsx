@@ -18,6 +18,7 @@ import {
 } from "@/components/ui/alert-dialog";
 import { Banner, bannerActionVariants } from "@/components/ui/banner";
 import { useSoftwareUpdate } from "@/hooks/use-software-update";
+import { useStorage } from "@/hooks/use-storage";
 import { staggerContainer, staggerItem } from "@/lib/motion";
 
 import { AnchorCardSkeleton, NotesCardSkeleton } from "./card-skeleton";
@@ -46,6 +47,12 @@ import {
 
 const K = "software_update";
 
+/** KB -> "9.8" (one decimal, MB of 1024 KB); "0" when unknown. */
+function formatMb(kb: number | null): string {
+  if (kb === null || !Number.isFinite(kb) || kb < 0) return "0";
+  return (kb / 1024).toFixed(1);
+}
+
 export function SoftwareUpdate(): React.JSX.Element {
   const { t } = useTranslation("system-settings");
   const {
@@ -68,6 +75,10 @@ export function SoftwareUpdate(): React.JSX.Element {
     togglePrerelease,
     saveAutoUpdate,
   } = useSoftwareUpdate();
+
+  // Free flash against what an install needs. A refused install changes
+  // nothing, so the page says so up front instead of after a failed run.
+  const { install: storageInstall } = useStorage();
 
   // The one union every child reads, so nothing infers state from a payload.
   const view = resolveView({
@@ -98,6 +109,14 @@ export function SoftwareUpdate(): React.JSX.Element {
   const [rebootDialogOpen, setRebootDialogOpen] = React.useState(false);
 
   const running = view === "installing" || view === "rebooting";
+  // Gated on a page that can still offer an update: a run in flight, a managed
+  // install and a failed read have nothing to block.
+  const spaceBlocked =
+    storageInstall?.ok === false &&
+    !running &&
+    view !== "loading" &&
+    view !== "unreachable" &&
+    view !== "managed";
   const interrupted = installedState(updateInfo) === "interrupted";
   const pendingVersion = updateInfo?.pending_version ?? null;
 
@@ -158,6 +177,17 @@ export function SoftwareUpdate(): React.JSX.Element {
               </button>
             ) : undefined
           }
+        />
+      )}
+
+      {spaceBlocked && storageInstall && (
+        <Banner
+          role="degraded"
+          title={t(`${K}.space.title`)}
+          description={t(`${K}.space.description`, {
+            free: formatMb(storageInstall.freeKb),
+            required: formatMb(storageInstall.requiredKb),
+          })}
         />
       )}
 
@@ -228,6 +258,7 @@ export function SoftwareUpdate(): React.JSX.Element {
             info={updateInfo}
             failure={failure}
             packageStaged={packageStaged}
+            installBlocked={spaceBlocked}
             onDownload={() => void handleDownload()}
             onInstall={() => setInstallDialogOpen(true)}
             onReboot={() => setRebootDialogOpen(true)}
@@ -251,6 +282,7 @@ export function SoftwareUpdate(): React.JSX.Element {
                   view={view}
                   info={updateInfo}
                   busy={isUpdating || isDownloading}
+                  installBlocked={spaceBlocked}
                   packageSize={packageSize}
                   selectedVersion={selectedVersion}
                   onSelectVersion={setSelectedVersion}

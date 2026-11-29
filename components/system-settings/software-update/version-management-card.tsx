@@ -73,6 +73,8 @@ export interface VersionManagementCardProps {
   info: UpdateInfo | null;
   /** `isUpdating || isDownloading` — a run in flight owns the whole card. */
   busy: boolean;
+  /** Not enough free flash: the install would be refused, so its button is disabled. */
+  installBlocked?: boolean;
   packageSize: string | null;
   selectedVersion: string;
   onSelectVersion: (tag: string) => void;
@@ -85,6 +87,7 @@ export function VersionManagementCard({
   view,
   info,
   busy,
+  installBlocked = false,
   packageSize,
   selectedVersion,
   onSelectVersion,
@@ -208,7 +211,7 @@ export function VersionManagementCard({
                 size="action"
                 className={cn(FIELD_ACTION, FOCUS_RING_ON_SURFACE)}
                 onClick={() => onDialogOpenChange(true)}
-                disabled={!selectedVersion || busy}
+                disabled={!selectedVersion || busy || installBlocked}
               >
                 <DownloadIcon className={PILL_GLYPH} aria-hidden="true" />
                 {t(`${K}.install`)}
