@@ -189,10 +189,19 @@ trap '_ts_cgi_exit' EXIT
 # needs one. Prints the CGI response.
 TS_LOCALAPI_SOCK="/var/run/tailscale/tailscaled.sock"
 # ts_localapi METHOD PATH [JSON] — prints the HTTP status code.
+TS_LOCALAPI_LUA="/usr/lib/qmanager/ts_localapi.lua"
 ts_localapi() {
-    curl -s --max-time 5 --unix-socket "$TS_LOCALAPI_SOCK" -o /dev/null -w '%{http_code}' \
-        -X "$1" -H 'Content-Type: application/json' -d "${3:-}" \
-        "http://local-tailscaled.sock/localapi/v0/$2" 2>/dev/null
+    # curl builds without Unix-socket support (OpenWrt 21.02's 7.83) cannot
+    # reach the daemon; LuCI's nixio can, so fall back to the Lua helper.
+    if curl -V 2>/dev/null | grep -qi 'unixsockets'; then
+        curl -s --max-time 5 --unix-socket "$TS_LOCALAPI_SOCK" -o /dev/null -w '%{http_code}' \
+            -X "$1" -H 'Content-Type: application/json' -d "${3:-}" \
+            "http://local-tailscaled.sock/localapi/v0/$2" 2>/dev/null
+    elif [ -f "$TS_LOCALAPI_LUA" ] && command -v lua >/dev/null 2>&1; then
+        lua "$TS_LOCALAPI_LUA" "$1" "$2" "${3:-}" "$TS_LOCALAPI_SOCK" 2>/dev/null | head -n 1
+    else
+        printf '000'
+    fi
 }
 
 ts_tiny_connect() {
