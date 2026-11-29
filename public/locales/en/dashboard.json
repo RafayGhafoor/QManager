@@ -594,7 +594,10 @@
     "toast_saved": "Quota saved.",
     "toast_failed": "Couldn't save the quota.",
     "toast_cleared": "Quota removed.",
-    "toast_clear_failed": "Couldn't remove the quota."
+    "toast_clear_failed": "Couldn't remove the quota.",
+    "error_title": "Couldn't read data usage",
+    "error_description": "The totals return once the router answers again.",
+    "retry": "Retry"
   },
   "limiting": {
     "title": "What's limiting speed",

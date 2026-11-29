@@ -594,7 +594,10 @@
     "toast_saved": "Limite salvato.",
     "toast_failed": "Impossibile salvare il limite.",
     "toast_cleared": "Limite rimosso.",
-    "toast_clear_failed": "Impossibile rimuovere il limite."
+    "toast_clear_failed": "Impossibile rimuovere il limite.",
+    "error_title": "Impossibile leggere l'uso dati",
+    "error_description": "I totali tornano quando il router risponde di nuovo.",
+    "retry": "Riprova"
   },
   "limiting": {
     "title": "Cosa limita la velocità",

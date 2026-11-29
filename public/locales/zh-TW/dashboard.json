@@ -594,7 +594,10 @@
     "toast_saved": "額度已儲存。",
     "toast_failed": "無法儲存額度。",
     "toast_cleared": "額度已移除。",
-    "toast_clear_failed": "無法移除額度。"
+    "toast_clear_failed": "無法移除額度。",
+    "error_title": "無法讀取流量統計",
+    "error_description": "路由器恢復回應後將顯示統計資料。",
+    "retry": "重試"
   },
   "limiting": {
     "title": "限制速度的因素",

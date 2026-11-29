@@ -19,6 +19,7 @@ import {
 } from "@/components/ui/dialog";
 import {
   Empty,
+  EmptyContent,
   EmptyDescription,
   EmptyHeader,
   EmptyMedia,
@@ -183,13 +184,13 @@ interface DialogProps {
   onOpenChange: (open: boolean) => void;
   usage: Pick<
     UseDataUsedReturn,
-    "daily" | "quota" | "isLoading" | "isSaving" | "setQuota"
+    "daily" | "quota" | "isLoading" | "error" | "isSaving" | "setQuota" | "refresh"
   >;
 }
 
 export default function DataUsedDialog({ open, onOpenChange, usage }: DialogProps) {
   const { t, i18n } = useTranslation("dashboard");
-  const { daily, quota, isLoading } = usage;
+  const { daily, quota, isLoading, error, refresh } = usage;
   const [view, setView] = React.useState<View>("daily");
   const lang = i18n.language;
   const resetDay = quota?.reset_day ?? 1;
@@ -227,10 +228,29 @@ export default function DataUsedDialog({ open, onOpenChange, usage }: DialogProp
     null,
   );
 
-  const empty = !isLoading && daily.length === 0;
+  // A failed read with nothing already on screen is an error, not "no totals".
+  const failed = !isLoading && error && daily.length === 0;
+  const empty = !isLoading && !failed && daily.length === 0;
 
   const chartBody = isLoading ? (
     <Skeleton className={cn(DLG.BOX_CHART, "rounded-tile")} />
+  ) : failed ? (
+    <Empty className="h-[220px]">
+      <EmptyHeader>
+        <EmptyMedia variant="icon">
+          <MaterialSymbol name="cloud_off" size={24} />
+        </EmptyMedia>
+        <EmptyTitle>{t("data_used.error_title")}</EmptyTitle>
+        <EmptyDescription className="max-w-xs text-pretty">
+          {t("data_used.error_description")}
+        </EmptyDescription>
+      </EmptyHeader>
+      <EmptyContent>
+        <Button variant="secondary" onClick={() => void refresh()}>
+          {t("data_used.retry")}
+        </Button>
+      </EmptyContent>
+    </Empty>
   ) : empty ? (
     <Empty className="h-[220px]">
       <EmptyHeader>
@@ -344,7 +364,7 @@ export default function DataUsedDialog({ open, onOpenChange, usage }: DialogProp
 
         {chartBody}
 
-        {!isLoading && !empty ? (
+        {!isLoading && !empty && !failed ? (
           <div className={DLG.FOOTER}>
             <Figure label={t("data_used.download")} direction="down" value={formatBytesShort(sums.rx)} />
             <Figure label={t("data_used.upload")} direction="up" value={formatBytesShort(sums.tx)} />
@@ -355,7 +375,7 @@ export default function DataUsedDialog({ open, onOpenChange, usage }: DialogProp
           </div>
         ) : null}
 
-        <QuotaSection usage={usage} />
+        {failed ? null : <QuotaSection usage={usage} />}
       </DialogContent>
     </Dialog>
   );

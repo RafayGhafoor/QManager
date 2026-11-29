@@ -594,7 +594,10 @@
     "toast_saved": "Kuota disimpan.",
     "toast_failed": "Tidak dapat menyimpan kuota.",
     "toast_cleared": "Kuota dihapus.",
-    "toast_clear_failed": "Tidak dapat menghapus kuota."
+    "toast_clear_failed": "Tidak dapat menghapus kuota.",
+    "error_title": "Tidak bisa membaca pemakaian data",
+    "error_description": "Total akan kembali setelah router merespons lagi.",
+    "retry": "Coba lagi"
   },
   "limiting": {
     "title": "Apa yang membatasi kecepatan",
