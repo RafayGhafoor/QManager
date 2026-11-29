@@ -46,6 +46,7 @@ import {
 import { formatClock } from "@/lib/chart-time";
 import { staggerRowItem, staggerRows } from "@/lib/motion";
 import { cn } from "@/lib/utils";
+import { GRADES, gradeBarTone, gradeQuality } from "@/lib/quality-grade";
 
 import {
   ABSENT,
@@ -92,15 +93,16 @@ const ConnectionQualityDialog = dynamic(
 const FALLBACK_DEGRADED_MS = QUALITY_FALLBACK_CUTS.LATENCY_MS;
 const FALLBACK_DEGRADED_LOSS_PCT = QUALITY_FALLBACK_CUTS.LOSS_PCT;
 
-/** Jitter grading in ms, tuned for cellular scheduling variance. */
-const JITTER_STEADY_MS = 15;
-const JITTER_ROUGH_MS = 40;
-
 /** Fixed jitter full-scale, so bar height means the same thing every poll. */
 const JITTER_TRACK_MAX_MS = 80;
 
-/** Latency bar full-scale as a multiple of the profile's cut (cut lands at 80%). */
-const LATENCY_BAR_SCALE = 1.25;
+/**
+ * Latency bar full-scale: 1.25x the shared "fair" line (`GRADES.lat`), so the
+ * line lands at 80% and a reading nearing Poor reads long. The bar's tone
+ * grades from the same table Cell History uses; the poller's profile cut still
+ * drives the reachability strip's verdict, which is a different question.
+ */
+const LATENCY_BAR_MAX_MS = GRADES.lat.fair * 1.25;
 
 // --- Bucketing ---------------------------------------------------------------
 
@@ -249,9 +251,14 @@ const CELL_TONE: Record<BucketTone, string> = {
 
 /** Tone grades the jitter value; bar height encodes it, so colour is never alone. */
 function jitterTone(ms: number): string {
-  if (ms >= JITTER_ROUGH_MS) return "bg-destructive";
-  if (ms >= JITTER_STEADY_MS) return "bg-warning";
-  return "bg-success";
+  switch (gradeQuality(ms, GRADES.jit)) {
+    case "poor":
+      return "bg-destructive";
+    case "fair":
+      return "bg-warning";
+    default:
+      return "bg-success";
+  }
 }
 
 /** The ICMP verdict only. A DNS answer never turns "Unreachable" into anything softer. */
@@ -438,21 +445,18 @@ function BucketStrip({
 // --- Latency row -------------------------------------------------------------
 
 /** A null value reaches MetricBar untouched, so "no reading" is an empty track.
- *  Amber from the configured latency cut (as on the strip), red from twice it.
- *  Full scale is 1.25x the cut, so the cut sits at 80% and nearing it reads long;
- *  past full scale the bar stays full and colour carries amber → red. */
+ *  Tone comes from the shared latency grade (green to 60 ms, amber to 100 ms,
+ *  red beyond); past full scale the bar stays full and colour carries it. */
 function LatencyRow({
   icon,
   label,
   value,
   unit,
-  cutMs,
 }: {
   icon: MaterialSymbolName;
   label: string;
   value: number | null;
   unit: string;
-  cutMs: number;
 }) {
   return (
     <div className="flex h-5 items-center gap-2">
@@ -463,10 +467,10 @@ function LatencyRow({
       <span className={QUALITY.LANE}>
         <MetricBar
           value={value}
-          max={cutMs * LATENCY_BAR_SCALE}
-          warnAt={cutMs}
-          dangerAt={cutMs * 2}
-          baseTone="success"
+          max={LATENCY_BAR_MAX_MS}
+          warnAt={Number.POSITIVE_INFINITY}
+          dangerAt={Number.POSITIVE_INFINITY}
+          colorOverride={gradeBarTone(value, GRADES.lat, "success")}
           track="surface-container-high"
         />
       </span>
@@ -688,7 +692,6 @@ const ConnectionQualityComponent = ({
         label={t("connection_quality.internet")}
         value={latencyMs}
         unit={t("connection_quality.unit_ms")}
-        cutMs={latencyCut ?? FALLBACK_DEGRADED_MS}
       />
       {hasDnsField ? (
         <LatencyRow
@@ -696,7 +699,6 @@ const ConnectionQualityComponent = ({
           label={t("connection_quality.dns")}
           value={dnsMs}
           unit={t("connection_quality.unit_ms")}
-          cutMs={latencyCut ?? FALLBACK_DEGRADED_MS}
         />
       ) : null}
       {probeTarget ? (
