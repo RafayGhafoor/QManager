@@ -289,9 +289,32 @@ Main polling endpoint. Returns the cached modem status JSON (built by `qmanager_
     "detected": false,
     "matching_profile_id": null,
     "matching_profile_name": null
-  }
+  },
+  "traffic": {
+    "iface": "rmnet_mhi0.1",
+    "rx_bps": 123456,
+    "tx_bps": 7890,
+    "interval_s": 2.0,
+    "ts": 1795800000
+  },
+  "l1": {
+    "enabled": true,
+    "age_s": 3,
+    "lte": { "mcs": 8, "ri": 1, "cqi": 5, "ul_mcs": 5 },
+    "nr": { "mcs": 1, "ri": 1, "cqi": 15, "ul_mcs": 25, "tx_power": 13 },
+    "prb": { "mean": 120.5, "max": 133, "n_rb": 133, "src": "nr" },
+    "modem_dl_bps": 299388,
+    "modem_ul_bps": 96672
+  },
+  "cell_lock": { "lte": false, "nr": false, "age_s": 12 }
 }
 ```
+
+`traffic` is the live WAN rate of the **default-route interface only** (first UP `0.0.0.0/0` route in `/proc/net/route`; `rmnet_mhi0.1` on the Suncomm X75, whose parent `rmnet_mhi0` carries the same bytes, so interfaces are never summed). `rx_bps` is download and `tx_bps` upload, integer bits per second, `(counter delta x 8) / (uptime delta)`; `interval_s` is the window the rate was measured over (from `/proc/uptime`, not the nominal cycle) and `ts` the epoch of the sample. Every field is `null` on the first cycle, after an interface change or a counter that went backwards (the sample is re-baselined, never guessed), and while there is no WAN route (`iface` is then `null` too). Under 0.5 s since the baseline the previous rates are kept. Sampled every 2 s base cycle in every poller tier, scan cycles included, with no fork. Absent on an older poller.
+
+`l1` is the latest answered exchange of the L1 sampler (`quecmanager.history.l1_stats=1` on the unit; nothing extra is asked of the modem for it). `enabled: false` means the sampler is off and every other field is `null`; `age_s` is uptime seconds since the exchange (`null` before the first). `lte.cqi` falls back to the CQI `AT+QENG` already carries when the sampler's `lte_csi_ext` reading has none. `prb.mean` / `prb.max` are the running figures of the current minute window, else the last reading; `prb.n_rb` is the PRB count of the carrier the reading came from (`prb.src`: `"nr"` in NSA/SA, `"lte"` otherwise), `null` until the minute row has derived it from the carrier bandwidth. `modem_dl_bps` / `modem_ul_bps` are the modem's own `up/down` rate in bits per second. The deep tier only refreshes it in the cycle a history row is due, so `age_s` can be minutes. `AT+QNWCFG="nr5g_mimo_layers"` is never read; rank is `ri` from `*_csi_ext`. Absent on an older poller.
+
+`cell_lock` reports whether a cell lock is configured, read-only (`AT+QNWLOCK="common/4g"` and `"common/5g"`): `true` when the first field after the key is non-zero, `false` for `,0`, `null` when never read or unanswered (never "unlocked" without a reply). Refreshed about every 60 s of uptime in the active and idle tiers, none in the deep tier (so `age_s` grows there), and not during a scan. `age_s` is uptime seconds since the last answered read. A fact only; nothing here sets or clears a lock. Absent on an older poller.
 
 `lte.sinr` is in dB. `AT+QENG="servingcell"` reports LTE `<SINR>` as a raw value X from 0 to 25. The poller converts it with the RG520N/RM5xxN AT manual (§5.20) formula `Y = 2X - 20`, which gives -20 to +30 dB. Live checks on an RM551E against `AT+QCAINFO` RSSNR and `AT+QSINR` held from X=8 to X=24. Any raw value outside 0..25, or one that isn't a number (`-`, `-32768`, empty), is published as `null`. `nr.sinr` and the `signal_per_antenna` arrays are already in dB and are passed through unchanged.
 
@@ -997,6 +1020,24 @@ Custom DNS override settings. Auth-gated. See [`docs/features/custom-dns.md`](fe
 | `invalid_value` | `mode` or `nic` has an unrecognised value |
 | `missing_field` | Enabling with no addresses at all |
 | `invalid_dns` | IPv4 address fails the dotted-decimal check, or IPv6 address fails the `:` presence + `[0-9a-fA-F:]`-only check |
+
+### GET/POST `/network/data_used.sh`
+
+The persistent Data Used total plus the daily series and monthly quota ([`features/data-used.md`](features/data-used.md)). Auth by the shared CGI base.
+
+**GET:**
+```json
+{
+  "success": true, "available": true,
+  "rx_bytes": 5000, "tx_bytes": 600, "since": 1792000000, "updated": 1792500000,
+  "iface_present": true, "source": "netdev", "stale": false,
+  "daily": [["2026-11-28", 200, 20], ["2026-11-29", 300, 30]],
+  "quota": { "monthly_gb": null, "reset_day": 1 }
+}
+```
+`{ "success": true, "available": false, "daily": [...], "quota": {...} }` before the poller's first sample. `rx` is download, `tx` upload. `daily` is router-local-date totals in bytes, **oldest first, at most 400**, today (from the poller's mirror) last; days with no bytes, and days counted while the clock was unsynced, are absent. `quota.monthly_gb` is `null` when unset, `reset_day` defaults to `1`.
+
+**POST:** `{ "action": "set_quota", "monthly_gb": 50 | null, "reset_day": 1..28 }`. A key left out stays unchanged; `monthly_gb: null` clears the quota. Success: `{ "success": true, "quota": {...} }`. Errors (HTTP 200 envelope): `missing_action`, `unknown_action`, `nothing_to_set`, `invalid_monthly_gb` (not a number > 0 and <= 100000), `invalid_reset_day` (not an integer 1 to 28), `save_failed`. Nothing is written unless every supplied field validates. Persists to UCI `quecmanager.data_used.{monthly_gb,reset_day}`.
 
 ### GET/POST `/network/ip_passthrough.sh`
 
