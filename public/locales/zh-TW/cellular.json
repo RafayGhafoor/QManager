@@ -1833,7 +1833,8 @@
       "nr": {
         "title": "NR5G 訊號",
         "description": "5G NR 的各天線指標",
-        "identity": "5G NR"
+        "identity": "5G NR",
+        "idle_note": "5G 僅在傳輸資料時使用 MIMO 3 和 4；閒置連接埠顯示最後一次讀數。"
       }
     },
     "empty": {
@@ -1848,7 +1849,9 @@
     },
     "port": {
       "not_reporting": "無資料",
-      "not_reported": "未回報"
+      "not_reported": "未回報",
+      "idle_now": "閒置 · 剛剛",
+      "idle_ago": "閒置 · {{min}} 分鐘前"
     },
     "quality": {
       "excellent": "極佳",
@@ -2979,5 +2982,9 @@
       "at_share": "依你的份額",
       "combined_share": "依你的份額合計"
     }
+  },
+  "mimo_derived": {
+    "with_rx": "NR 秩 {{layers}} · {{rx}} 路接收",
+    "rank_only": "NR 秩 {{layers}}"
   }
 }

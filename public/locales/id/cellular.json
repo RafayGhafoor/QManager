@@ -1826,7 +1826,8 @@
       "nr": {
         "title": "Sinyal NR5G",
         "description": "Metrik per antena untuk 5G NR",
-        "identity": "5G NR"
+        "identity": "5G NR",
+        "idle_note": "5G memakai MIMO 3 dan 4 hanya saat data mengalir; port yang diam menampilkan bacaan terakhirnya."
       }
     },
     "empty": {
@@ -1841,7 +1842,9 @@
     },
     "port": {
       "not_reporting": "Tidak aktif",
-      "not_reported": "Tidak dilaporkan"
+      "not_reported": "Tidak dilaporkan",
+      "idle_now": "Diam · baru saja",
+      "idle_ago": "Diam · {{min}} mnt lalu"
     },
     "quality": {
       "excellent": "Sangat Baik",
@@ -2972,5 +2975,9 @@
       "at_share": "Pada bagianmu",
       "combined_share": "Gabungan pada bagianmu"
     }
+  },
+  "mimo_derived": {
+    "with_rx": "NR rank {{layers}} · {{rx}} RX",
+    "rank_only": "NR rank {{layers}}"
   }
 }

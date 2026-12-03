@@ -1833,7 +1833,8 @@
       "nr": {
         "title": "NR5G 信号",
         "description": "5G NR 的各天线指标",
-        "identity": "5G NR"
+        "identity": "5G NR",
+        "idle_note": "5G 仅在传输数据时使用 MIMO 3 和 4；空闲端口显示最后一次读数。"
       }
     },
     "empty": {
@@ -1848,7 +1849,9 @@
     },
     "port": {
       "not_reporting": "无数据",
-      "not_reported": "未上报"
+      "not_reported": "未上报",
+      "idle_now": "空闲 · 刚刚",
+      "idle_ago": "空闲 · {{min}} 分钟前"
     },
     "quality": {
       "excellent": "极佳",
@@ -2979,5 +2982,9 @@
       "at_share": "按你的份额",
       "combined_share": "按你的份额合计"
     }
+  },
+  "mimo_derived": {
+    "with_rx": "NR 秩 {{layers}} · {{rx}} 路接收",
+    "rank_only": "NR 秩 {{layers}}"
   }
 }

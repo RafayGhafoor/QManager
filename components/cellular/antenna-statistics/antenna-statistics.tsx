@@ -4,6 +4,7 @@ import { motion } from "motion/react";
 import { useTranslation } from "react-i18next";
 import { Banner } from "@/components/ui/banner";
 import { useModemStatus } from "@/hooks/use-modem-status";
+import { useMimoSummary } from "@/hooks/use-rx-hold";
 import { staggerContainer, staggerItem } from "@/lib/motion";
 import { ContextTiles } from "./context-tiles";
 import { AntennaStatsSkeleton, AntennaStatsUnreachable } from "./states";
@@ -14,6 +15,9 @@ export default function AntennaStatistics() {
   const { data, isLoading, isStale, error, refresh } = useModemStatus();
 
   const signal = data?.signal_per_antenna;
+  // Also feeds the per-port hold that TechCard reads (5G ports 3-4 idle
+  // between transfers; see lib/rx-hold.ts).
+  const mimoSummary = useMimoSummary(data);
 
   // Card order is taken from the SERVING NETWORK TYPE, not from which radios
   // currently have per-antenna readings. Per-antenna presence flaps — live
@@ -75,7 +79,7 @@ export default function AntennaStatistics() {
       ) : (
         <>
           <motion.div variants={staggerItem}>
-            <ContextTiles signal={signal} mimo={data?.device?.mimo ?? null} />
+            <ContextTiles signal={signal} mimo={mimoSummary} />
           </motion.div>
 
           <motion.div className={CARD_GRID} variants={staggerContainer}>

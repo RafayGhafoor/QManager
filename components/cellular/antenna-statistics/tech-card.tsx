@@ -30,6 +30,7 @@ import {
   qualityMeterTone,
 } from "@/components/cellular/signal-quality-display";
 import { staggerRowItem, staggerRows } from "@/lib/motion";
+import { heldAgeMinutes, heldPort } from "@/lib/rx-hold";
 import { cn } from "@/lib/utils";
 import {
   ANTENNA_PORTS,
@@ -200,7 +201,9 @@ function MetricRow({
                is zero", a different and more alarming claim than "the radio did
                not report this", and on this page the usual cause is an idle
                receive chain rather than a weak one (DESIGN.md > Quality bars). */
-            value={reading === null ? null : signalToProgress(reading, thresholds)}
+            value={
+              reading === null ? null : signalToProgress(reading, thresholds)
+            }
             max={100}
             /* Unreachable on purpose: `colorOverride` pins the tone from the
                quality bucket, so the built-in warn/danger steps never apply. */
@@ -271,11 +274,16 @@ function PortBlock({
 }) {
   const { t } = useTranslation("cellular");
   const port = ANTENNA_PORTS[index];
-  const reporting = isPortReporting(signal, index, prefix);
+  const live = isPortReporting(signal, index, prefix);
+  // A port that is silent NOW but reported recently is idle, not missing: the
+  // modem powers 5G receive chains 3-4 down between transfers (lib/rx-hold.ts).
+  // Its last real reading is shown, labelled with its age.
+  const held = live ? null : heldPort(prefix, index);
+  const reporting = live || held !== null;
 
-  const rsrp = signal?.[`${prefix}_rsrp`][index];
-  const rsrq = signal?.[`${prefix}_rsrq`][index];
-  const sinr = signal?.[`${prefix}_sinr`][index];
+  const rsrp = held ? held.rsrp : signal?.[`${prefix}_rsrp`][index];
+  const rsrq = held ? held.rsrq : signal?.[`${prefix}_rsrq`][index];
+  const sinr = held ? held.sinr : signal?.[`${prefix}_sinr`][index];
 
   // The port's verdict is the WORST of its three metrics, so a strong RSRP
   // cannot mask a poor SINR — the reason `worstSignalQuality` exists.
@@ -283,13 +291,20 @@ function PortBlock({
     ? worstSignalQuality(
         getSignalQuality(normalizeSignalValue(rsrp, "rsrp"), RSRP_THRESHOLDS),
         getSignalQuality(normalizeSignalValue(rsrq, "rsrq"), RSRQ_THRESHOLDS),
-        getSignalQuality(normalizeSignalValue(sinr, "sinr"), SINR_THRESHOLDS)
+        getSignalQuality(normalizeSignalValue(sinr, "sinr"), SINR_THRESHOLDS),
       )
     : "none";
 
-  const verdictLabel = reporting
-    ? t(`antenna_statistics.quality.${verdict}`)
-    : t("antenna_statistics.port.not_reporting");
+  const heldMin = held ? heldAgeMinutes(held) : 0;
+  const verdictLabel = held
+    ? heldMin < 1
+      ? t("antenna_statistics.port.idle_now")
+      : t("antenna_statistics.port.idle_ago", { min: heldMin })
+    : reporting
+      ? t(`antenna_statistics.quality.${verdict}`)
+      : t("antenna_statistics.port.not_reporting");
+  const badgeVariant = held ? "info" : qualityBadgeVariant(verdict);
+  const badgeGlyph = held ? "schedule" : QUALITY_GLYPH[verdict];
 
   return (
     // The metric rows stay mounted even when the port is idle. Live capture
@@ -306,12 +321,12 @@ function PortBlock({
           {port.name}
         </span>
         <span className={PORT_SHAPE.RX_CHIP}>{port.rx}</span>
-        <Badge variant={qualityBadgeVariant(verdict)} className="ml-auto shrink-0">
+        <Badge variant={badgeVariant} className="ml-auto shrink-0">
           <SwapLabel
-            swapKey={`${qualityBadgeVariant(verdict)}:${verdictLabel}`}
+            swapKey={`${badgeVariant}:${verdictLabel}`}
             className="gap-1"
           >
-            <MaterialSymbol name={QUALITY_GLYPH[verdict]} size={12} filled />
+            <MaterialSymbol name={badgeGlyph} size={12} filled />
             {verdictLabel}
           </SwapLabel>
         </Badge>
@@ -362,6 +377,13 @@ export function TechCard({
 }) {
   const { t } = useTranslation("cellular");
   const active = hasAntennaData(signal, prefix);
+  // Shown only while a 5G port is displaying a held (idle) reading.
+  const showIdleNote =
+    prefix === "nr" &&
+    ANTENNA_PORTS.some(
+      (_, i) =>
+        !isPortReporting(signal, i, prefix) && heldPort(prefix, i) !== null,
+    );
 
   return (
     <Card className={CARD_SHELL}>
@@ -423,8 +445,9 @@ export function TechCard({
           // TickGroup is scoped to ONE card: it coordinates the dip order of
           // values sharing an axis and a container, and wrapping the whole page
           // would stagger LTE against NR as if they were one reading.
-          <TickGroup>
-            {/* Variants only — no `initial`/`animate` of its own, so the stack
+          <>
+            <TickGroup>
+              {/* Variants only — no `initial`/`animate` of its own, so the stack
                 inherits the cascade and the port blocks arrive inside this
                 card's 60ms slot rather than at t=0. Matches
                 `cellular-information.tsx:176-183`, the reference for this route
@@ -450,17 +473,23 @@ export function TechCard({
                 detaches the row cascade from the card's slot so both cards'
                 rows start together; inheriting chains each card's rows behind
                 its own card, which is the choreography the canon describes. */}
-            <motion.div className={PORT_SHAPE.STACK} variants={staggerRows}>
-              {ANTENNA_PORTS.map((port, i) => (
-                <PortBlock
-                  key={port.rx}
-                  signal={signal}
-                  prefix={prefix}
-                  index={i}
-                />
-              ))}
-            </motion.div>
-          </TickGroup>
+              <motion.div className={PORT_SHAPE.STACK} variants={staggerRows}>
+                {ANTENNA_PORTS.map((port, i) => (
+                  <PortBlock
+                    key={port.rx}
+                    signal={signal}
+                    prefix={prefix}
+                    index={i}
+                  />
+                ))}
+              </motion.div>
+            </TickGroup>
+            {showIdleNote ? (
+              <p className="mt-3 text-xs leading-relaxed text-on-surface-variant text-pretty">
+                {t("antenna_statistics.card.nr.idle_note")}
+              </p>
+            ) : null}
+          </>
         )}
       </CardContent>
     </Card>

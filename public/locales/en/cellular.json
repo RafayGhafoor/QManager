@@ -1833,7 +1833,8 @@
       "nr": {
         "title": "NR5G Signal",
         "description": "Per-antenna metrics for 5G NR",
-        "identity": "5G NR"
+        "identity": "5G NR",
+        "idle_note": "5G uses MIMO 3 and 4 only while data is flowing; idle ports show their last reading."
       }
     },
     "empty": {
@@ -1848,7 +1849,9 @@
     },
     "port": {
       "not_reporting": "Not reporting",
-      "not_reported": "Not reported"
+      "not_reported": "Not reported",
+      "idle_now": "Idle · just now",
+      "idle_ago": "Idle · {{min}} min ago"
     },
     "quality": {
       "excellent": "Excellent",
@@ -2979,5 +2982,9 @@
       "at_share": "At your share",
       "combined_share": "Combined at your share"
     }
+  },
+  "mimo_derived": {
+    "with_rx": "NR rank {{layers}} · {{rx}} RX",
+    "rank_only": "NR rank {{layers}}"
   }
 }

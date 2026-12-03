@@ -6,6 +6,7 @@ import { useTranslation } from "react-i18next";
 
 import { Banner } from "@/components/ui/banner";
 import { useModemStatus } from "@/hooks/use-modem-status";
+import { useMimoSummary } from "@/hooks/use-rx-hold";
 import { reconcileCarriers } from "@/lib/carrier-aggregation";
 import type { ResolvedCarrier } from "@/lib/carrier-aggregation";
 import { staggerContainer, staggerItem } from "@/lib/motion";
@@ -60,6 +61,7 @@ const CellularInformationComponent = () => {
   const { t } = useTranslation("cellular");
   const { data, isLoading, isStale, receivedAtMs, error, refresh } =
     useModemStatus();
+  const mimoSummary = useMimoSummary(data);
 
   const mode = resolveRadioMode(data, isLoading);
 
@@ -186,7 +188,7 @@ const CellularInformationComponent = () => {
           <SummaryTiles
             mode={mode}
             summary={summary}
-            mimo={data?.device?.mimo ?? null}
+            mimo={mimoSummary}
           />
         )}
       </motion.div>

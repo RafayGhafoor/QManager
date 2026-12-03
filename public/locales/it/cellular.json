@@ -1826,7 +1826,8 @@
       "nr": {
         "title": "Segnale NR5G",
         "description": "Metriche per antenna per il 5G NR",
-        "identity": "5G NR"
+        "identity": "5G NR",
+        "idle_note": "Il 5G usa MIMO 3 e 4 solo mentre passano dati; le porte inattive mostrano l'ultima lettura."
       }
     },
     "empty": {
@@ -1841,7 +1842,9 @@
     },
     "port": {
       "not_reporting": "Inattiva",
-      "not_reported": "Non riportato"
+      "not_reported": "Non riportato",
+      "idle_now": "Inattiva · ora",
+      "idle_ago": "Inattiva · {{min}} min fa"
     },
     "quality": {
       "excellent": "Eccellente",
@@ -2972,5 +2975,9 @@
       "at_share": "Alla tua quota",
       "combined_share": "Totale alla tua quota"
     }
+  },
+  "mimo_derived": {
+    "with_rx": "NR rango {{layers}} · {{rx}} RX",
+    "rank_only": "NR rango {{layers}}"
   }
 }
