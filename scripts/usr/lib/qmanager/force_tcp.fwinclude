@@ -1,0 +1,6 @@
+# fw3 script include (firewall.qm_force_tcp, reload=1): re-applies the
+# "Force TCP for video" policy after every firewall start/reload, including boot.
+# fw3 flushes the FORWARD chain on reload, so without this the switch would read
+# "on" while nothing was being rejected. Present only while the switch is on.
+[ -x /usr/bin/qmanager_force_tcp ] && /usr/bin/qmanager_force_tcp sync >/dev/null 2>&1
+true

@@ -26,6 +26,7 @@
 #   - Firewall rule files (/etc/firewall.user.ttl, /etc/firewall.user.mtu)
 #   - DPI rules: nftables (/etc/nftables.d/12-mangle-qmanager-dpi.nft + live
 #     chain) and the redirect engine's NAT chain (QMANAGER_DPI_TPWS)
+#   - Force TCP for video: filter chain QMANAGER_FORCE_TCP + firewall.qm_force_tcp
 #   - Runtime state in /tmp (JSON cache, logs, PID files, sessions)
 #   - Cron jobs
 #   - Optionally: /etc/qmanager/ (password, profiles, backups)
@@ -521,6 +522,25 @@ remove_backend() {
         if ! iptables -t nat -S QMANAGER_DPI_TPWS >/dev/null 2>&1; then
             info "Removed redirect engine NAT chain (if present)"
         fi
+    fi
+
+    # --- Force TCP for video (QUIC reject): filter chain + fw3 include ---
+    if command -v iptables >/dev/null 2>&1; then
+        ft_i=0
+        while [ "$ft_i" -lt 8 ]; do
+            iptables -S FORWARD 2>/dev/null | grep -q -- "-j QMANAGER_FORCE_TCP\$" || break
+            ft_rule=$(iptables -S FORWARD 2>/dev/null | grep -- "-j QMANAGER_FORCE_TCP\$" | head -n1 | sed 's/^-A /-D /')
+            # shellcheck disable=SC2086
+            iptables $ft_rule 2>/dev/null || break
+            ft_i=$((ft_i + 1))
+        done
+        iptables -F QMANAGER_FORCE_TCP 2>/dev/null || true
+        iptables -X QMANAGER_FORCE_TCP 2>/dev/null || true
+    fi
+    if [ -n "$(uci -q get firewall.qm_force_tcp 2>/dev/null)" ]; then
+        uci -q delete firewall.qm_force_tcp
+        uci -q commit firewall
+        info "Removed Force TCP firewall include"
     fi
 
     # --- msmtp config + bandwidth certs (if present in config dir) ---
