@@ -1,0 +1,1052 @@
+#!/bin/sh
+# =============================================================================
+# net_health — bounded auto-heal watchdog for the LAN's DNS path, the tpws
+# redirect and Force-TCP drift. One tick every 60 s, supervised by procd
+# (/etc/init.d/net-health; NOT named qmanager*: the installer prunes unknown
+# /etc/init.d/qmanager* files).
+# =============================================================================
+#
+# WHY (runbook known-issues 49d): the only self-heal on the box was procd
+# respawn plus 99-smartdns-carrier. A smartdns that is alive but answers
+# nothing, a dnsmasq that stops answering, or a tpws REDIRECT whose listener is
+# gone (all LAN web traffic black-holed) were noticed by nobody.
+#
+# EACH TICK
+#   a. WAN gate. No default route, or /tmp/qmanager_ping.json (fresh) says
+#      unreachable -> record wan_down and take NO DNS action: DNS failures are
+#      expected then. The tpws and Force-TCP checks are local invariants and
+#      still run.
+#   b. smartdns probe (quecmanager.smartdns.enabled=1 only): a never-cached
+#      wildcard name (<random>.1-2-3-4.sslip.io, then <random>.1.2.3.4.nip.io)
+#      asked DIRECTLY at 127.0.0.1:<port> with `smartdns resolve` (smartdns-rs;
+#      BusyBox nslookup cannot use a non-53 port and BusyBox nc has no -u).
+#      MEASURED on the X75: `resolve` exits 0 for EVERY outcome and prints the
+#      same "no records found" for NXDOMAIN and SERVFAIL, so the rcode is not
+#      observable. Healthy therefore means a POSITIVE answer (1.2.3.4) from
+#      either of two independent wildcard providers - the greenpacket design,
+#      in production since 2026-10-01. The LAN path (dnsmasq, 127.0.0.1:53,
+#      via nslookup) is probed as a separate signal.
+#   c. DNS heal ladder (WAN up, past boot grace, no install in progress):
+#        2 smartdns failures -> /etc/init.d/smartdns-qm restart (<= 1 / 15 min)
+#        2 more failures after it -> FAIL OVER (below)
+#        10 healthy probes while failed over -> FAIL BACK
+#        dnsmasq not answering a local name for 2 ticks -> dnsmasq restart
+#      Every smartdns heal is gated twice (greenpacket lessons): the SAME name
+#      is re-asked first (smartdns has a measured first-query-SERVFAIL fault a
+#      restart only masks), and the carrier resolver must answer that name
+#      (otherwise the wildcard provider or the world is broken, not smartdns).
+#      At most NH_BUDGET (4) heal actions per rolling hour; past that nothing
+#      heals and heal_budget_exhausted is logged once.
+#   d. smartdns custom config last-known-good (see nh_config_tick).
+#   e. tpws blackhole guard: REDIRECT jump present + listener ABSENT (state 1,
+#      never 2/unknown) on 2 consecutive ticks -> rules removed at once, then
+#      qmanager_dpi restarted.
+#   f. Force-TCP drift: `qmanager_force_tcp status` enabled != active -> sync.
+#
+# THE FAILOVER IS RUNTIME-ONLY. smartdns_unwire would `uci commit dhcp` (a
+# persistent change a reboot keeps). Instead the loopback entry is removed as
+# an UNCOMMITTED uci delta (`uci del_list ...` without commit, measured: lands
+# in /tmp/.uci/dhcp as `~dhcp.<sec>.server='127.0.0.1#5353'`, `uci export` -
+# which dnsmasq's init uses - applies it, /etc/config/dhcp is unchanged) and
+# dnsmasq is reloaded (procd restarts it because its generated config file
+# changed). quecmanager.smartdns.lan_dns is never touched. A reboot wipes
+# /tmp/.uci, so the box boots wired, exactly as the operator configured it.
+# Fail back = `uci revert dhcp.<sec>.server` + reload. If a third party ran
+# `uci commit` meanwhile (the delta became persistent), fail back - or the
+# first tick after a reboot, via the /usrdata marker - re-wires with the
+# feature's own smartdns_wire.
+#
+# STATE  /var/run/qmanager/net_health.json  one line, printf + tmp/mv, every tick
+# EVENTS /usrdata/qmanager/net_health/events.jsonl  one line per action or
+#        state change, trimmed to 500 lines once it passes 550. Also syslog.
+# SWITCH quecmanager.net_health.enabled (unset = on, 0 = off and idle);
+#        quecmanager.net_health.dry_run=1 logs what it would do, does nothing.
+#
+# Every command and path is overridable (NH_* below) so the logic can be
+# tested with shims. NH_TICKS=N runs N ticks and exits.
+# =============================================================================
+
+NH_LIBDIR="${NH_LIBDIR:-/usr/lib/qmanager}"
+NH_INITD="${NH_INITD:-/etc/init.d}"
+NH_UCI="${NH_UCI:-uci}"
+NH_NSLOOKUP="${NH_NSLOOKUP:-nslookup}"
+NH_TIMEOUT="${NH_TIMEOUT:-timeout}"
+NH_LOGGER="${NH_LOGGER:-logger}"
+NH_PING="${NH_PING:-ping}"
+NH_SMARTDNS="${NH_SMARTDNS:-}"
+NH_FORCE_TCP="${NH_FORCE_TCP:-/usr/bin/qmanager_force_tcp}"
+NH_PROC="${NH_PROC:-/proc}"
+NH_RUN_DIR="${NH_RUN_DIR:-/var/run/qmanager}"
+NH_DATA_DIR="${NH_DATA_DIR:-/usrdata/qmanager/net_health}"
+NH_PING_JSON="${NH_PING_JSON:-/tmp/qmanager_ping.json}"
+NH_SD_CUSTOM="${NH_SD_CUSTOM:-/etc/qmanager/smartdns/smartdns.custom.conf}"
+NH_RESOLV="${NH_RESOLV:-/tmp/resolv.conf.d/resolv.conf.auto}"
+NH_MAINT_LOCK="${NH_MAINT_LOCK:-/tmp/qmanager_watchcat.lock}"
+NH_LOCAL_NAME="${NH_LOCAL_NAME:-net-health-probe.lan}"
+NH_WAN_PROBE_IP="${NH_WAN_PROBE_IP:-1.1.1.1}"
+
+NH_TICK="${NH_TICK:-60}"
+NH_TICKS="${NH_TICKS:-0}"
+NH_FAIL_THRESHOLD="${NH_FAIL_THRESHOLD:-2}"
+NH_POST_RESTART_FAILS="${NH_POST_RESTART_FAILS:-2}"
+NH_FAILBACK_OKS="${NH_FAILBACK_OKS:-10}"
+NH_DNSMASQ_FAILS="${NH_DNSMASQ_FAILS:-2}"
+NH_TPWS_FAILS="${NH_TPWS_FAILS:-2}"
+NH_RESTART_MIN="${NH_RESTART_MIN:-900}"
+NH_FO_RESTART_MIN="${NH_FO_RESTART_MIN:-3600}"
+NH_DNSMASQ_MIN="${NH_DNSMASQ_MIN:-900}"
+NH_DPI_MIN="${NH_DPI_MIN:-900}"
+NH_FTCP_MIN="${NH_FTCP_MIN:-300}"
+NH_CFG_RESTORE_MIN="${NH_CFG_RESTORE_MIN:-3600}"
+NH_BUDGET="${NH_BUDGET:-4}"
+NH_BUDGET_WINDOW="${NH_BUDGET_WINDOW:-3600}"
+NH_BOOT_GRACE="${NH_BOOT_GRACE:-300}"
+NH_LKG_AFTER="${NH_LKG_AFTER:-3600}"
+NH_LKG_CHECK_TICKS="${NH_LKG_CHECK_TICKS:-15}"
+NH_PING_FRESH="${NH_PING_FRESH:-60}"
+NH_MAINT_STALE="${NH_MAINT_STALE:-1800}"
+NH_EVENTS_MAX="${NH_EVENTS_MAX:-500}"
+NH_EVENTS_SLACK="${NH_EVENTS_SLACK:-50}"
+
+NH_JSON="$NH_RUN_DIR/net_health.json"
+NH_EVENTS="$NH_DATA_DIR/events.jsonl"
+NH_MARKER="$NH_DATA_DIR/failover.marker"
+NH_LKG="$NH_DATA_DIR/smartdns.custom.conf.lkg"
+NH_BAD="$NH_DATA_DIR/smartdns.custom.conf.bad"
+NH_NEVER=-1000000
+
+# Libraries. Each guarded: a missing one disables only the check that needs it.
+NH_HAVE_SD_LIB=0
+NH_HAVE_DPI_LIB=0
+if [ -f "$NH_LIBDIR/smartdns_lib.sh" ]; then
+    . "$NH_LIBDIR/smartdns_lib.sh" && NH_HAVE_SD_LIB=1
+fi
+if [ -f "$NH_LIBDIR/dpi_helper.sh" ]; then
+    . "$NH_LIBDIR/dpi_helper.sh" && NH_HAVE_DPI_LIB=1
+fi
+
+# --- small helpers (no forks unless noted) -----------------------------------
+
+nh_int() {  # nh_int VALUE DEFAULT -> NH_I
+    case "$1" in
+        ''|*[!0-9-]*|-|*?-*) NH_I="$2" ;;
+        *) NH_I="$1" ;;
+    esac
+}
+
+nh_clock() {  # NH_MONO (s since boot), NH_CS (centiseconds), NH_WALL (epoch)
+    read -r nh_up nh_rest 2>/dev/null < "$NH_PROC/uptime"
+    NH_MONO="${nh_up%%.*}"
+    NH_CS="${nh_up#*.}"
+    nh_int "$NH_MONO" 0; NH_MONO="$NH_I"
+    nh_int "$NH_CS" 0; NH_CS="$NH_I"
+    # Wall clock from one `date` every 10 ticks: the offset only moves when NTP
+    # steps the clock (this board boots in 1970).
+    if [ -z "$NH_WALL_OFF" ] || [ $((NH_TICKS_DONE % 10)) -eq 0 ]; then
+        nh_d=$(date +%s 2>/dev/null)
+        nh_int "$nh_d" 0
+        NH_WALL_OFF=$((NH_I - NH_MONO))
+    fi
+    NH_WALL=$((NH_MONO + NH_WALL_OFF))
+}
+
+nh_uget() {  # nh_uget KEY -> NH_V (1 fork)
+    NH_V=$($NH_UCI -q get "$1" 2>/dev/null)
+}
+
+nh_clean() {  # nh_clean TEXT -> NH_C, safe inside a JSON string
+    # Every detail is composed here from our own words, numbers, md5s and
+    # the dnsmasq entry; only a quote or backslash could break the line.
+    NH_C="$1"
+    case "$NH_C" in
+        *\"*|*\\*) NH_C=$(printf '%s' "$NH_C" | tr -d '"\\') ;;
+    esac
+}
+
+nh_jget() {  # nh_jget KEY -> NH_V from NH_J (flat one-line JSON), rc 1 if absent
+    nh_t="${NH_J#*\"$1\":}"
+    if [ "$nh_t" = "$NH_J" ]; then NH_V=""; return 1; fi
+    nh_t="${nh_t%%[,\}]*}"
+    nh_t="${nh_t#\"}"
+    NH_V="${nh_t%\"}"
+    return 0
+}
+
+nh_since() {  # nh_since MONO_THEN -> NH_I seconds elapsed
+    NH_I=$((NH_MONO - $1))
+}
+
+# --- event log ----------------------------------------------------------------
+
+nh_event() {  # nh_event NAME [DETAIL]
+    nh_clean "${2:-}"
+    nh_ed="$NH_C"
+    if [ "$NH_DRY" = "1" ]; then nh_edry=1; else nh_edry=0; fi
+    printf '{"ts":%s,"mono":%s,"event":"%s","detail":"%s","dry_run":%s}\n' \
+        "$NH_WALL" "$NH_MONO" "$1" "$nh_ed" "$nh_edry" >> "$NH_EVENTS" 2>/dev/null
+    NH_EV_LINES=$((NH_EV_LINES + 1))
+    if [ "$NH_EV_LINES" -gt $((NH_EVENTS_MAX + NH_EVENTS_SLACK)) ]; then
+        tail -n "$NH_EVENTS_MAX" "$NH_EVENTS" > "$NH_EVENTS.tmp" 2>/dev/null \
+            && mv -f "$NH_EVENTS.tmp" "$NH_EVENTS" 2>/dev/null
+        NH_EV_LINES="$NH_EVENTS_MAX"
+    fi
+    if [ "$nh_edry" = "1" ]; then
+        $NH_LOGGER -t net_health "$1${nh_ed:+: $nh_ed} (dry run)" 2>/dev/null
+    else
+        $NH_LOGGER -t net_health "$1${nh_ed:+: $nh_ed}" 2>/dev/null
+    fi
+    NH_LAST_EVENT="$1"
+    NH_LAST_EVENT_TS="$NH_WALL"
+}
+
+# --- heal budget (rolling window, shared by every heal action) ----------------
+
+nh_budget_prune() {
+    nh_keep=""
+    NH_HEALS=0
+    for nh_m in $NH_MARKS; do
+        nh_int "$nh_m" "$NH_NEVER"
+        [ $((NH_MONO - NH_I)) -lt "$NH_BUDGET_WINDOW" ] || continue
+        nh_keep="$nh_keep $NH_I"
+        NH_HEALS=$((NH_HEALS + 1))
+    done
+    NH_MARKS="${nh_keep# }"
+}
+
+# nh_heal_allowed ACTION -> 0 when a heal may run now. Logs the reason a heal
+# is held back once per hold (not once per tick).
+nh_heal_allowed() {
+    if [ "$NH_MAINT" = "1" ]; then
+        nh_hold "maintenance" "$1"; return 1
+    fi
+    if [ "$NH_MONO" -lt "$NH_BOOT_GRACE" ]; then
+        nh_hold "boot_grace" "$1"; return 1
+    fi
+    nh_budget_prune
+    if [ "$NH_HEALS" -ge "$NH_BUDGET" ]; then
+        if [ "$NH_EXHAUSTED" != "1" ]; then
+            NH_EXHAUSTED=1
+            nh_event heal_budget_exhausted "$NH_HEALS heals in ${NH_BUDGET_WINDOW}s; held: $1"
+        fi
+        return 1
+    fi
+    return 0
+}
+
+nh_hold() {  # nh_hold REASON ACTION
+    [ "$NH_LAST_HOLD" = "$1:$2" ] && return 0
+    NH_LAST_HOLD="$1:$2"
+    nh_event heal_held "$1; held: $2"
+}
+
+nh_heal_taken() {
+    NH_MARKS="${NH_MARKS:+$NH_MARKS }$NH_MONO"
+    NH_LAST_HOLD=""
+}
+
+nh_initd() {  # nh_initd SERVICE VERB -> rc (dry run: rc 0, nothing run)
+    [ "$NH_DRY" = "1" ] && return 0
+    [ -x "$NH_INITD/$1" ] || return 1
+    "$NH_INITD/$1" "$2" >/dev/null 2>&1
+}
+
+# --- WAN gate -----------------------------------------------------------------
+
+# Default route from /proc/net/route (RTF_UP, zero dest and mask), no fork.
+nh_default_route() {
+    nh_r=1
+    while read -r nh_if nh_dst nh_gw nh_fl nh_rc nh_use nh_met nh_mask nh_x; do
+        [ "$nh_dst" = "00000000" ] && [ "$nh_mask" = "00000000" ] || continue
+        case "$nh_fl" in *[13579BDFbdf]) nh_r=0; break ;; esac
+    done 2>/dev/null < "$NH_PROC/net/route"
+    return "$nh_r"
+}
+
+nh_wan_check() {
+    NH_WAN=down
+    NH_WAN_SRC=route
+    nh_default_route || return 1
+    # The ping daemon's verdict when it is fresh: 0 extra forks.
+    NH_J=""
+    [ -r "$NH_PING_JSON" ] && read -r NH_J 2>/dev/null < "$NH_PING_JSON"
+    if [ -n "$NH_J" ] && nh_jget mono; then
+        nh_int "$NH_V" "$NH_NEVER"
+        nh_since "$NH_I"
+        if [ "$NH_I" -ge 0 ] && [ "$NH_I" -le "$NH_PING_FRESH" ]; then
+            NH_WAN_SRC=ping_json
+            case "$NH_J" in
+                *'"reachable":true'*) NH_WAN=up; return 0 ;;
+                *'"reachable":false'*) return 1 ;;
+            esac
+        fi
+    fi
+    # Stale or unreadable: one probe of our own.
+    NH_WAN_SRC=probe
+    if $NH_PING -c 1 -W 2 "$NH_WAN_PROBE_IP" >/dev/null 2>&1; then
+        NH_WAN=up
+        return 0
+    fi
+    return 1
+}
+
+# --- probes -------------------------------------------------------------------
+
+nh_label() {
+    NH_SEQ=$((NH_SEQ + 1))
+    NH_LABEL="nh${NH_MONO}c${NH_CS}p$$s${NH_SEQ}"
+}
+
+# nh_sd_ask NAME -> NH_Q = ok | noanswer | timeout | error
+nh_sd_ask() {
+    nh_o=$($NH_TIMEOUT 8 "$NH_SMARTDNS" resolve -U "@127.0.0.1:$NH_SD_PORT" "$1" A 2>&1)
+    case "$nh_o" in
+        *IN[[:space:]]1.2.3.4*) NH_Q=ok ;;
+        *"timed out"*|'') NH_Q=timeout ;;
+        *"no records found"*) NH_Q=noanswer ;;
+        *) NH_Q=error ;;
+    esac
+}
+
+# Sets NH_SD (ok|fail|down), NH_SD_DETAIL, NH_SD_NAME (the name to re-ask).
+nh_probe_smartdns() {
+    if [ "$NH_HAVE_SD_LIB" = "1" ] && ! smartdns_port_listening "$NH_SD_PORT"; then
+        NH_SD=down
+        NH_SD_DETAIL="not_listening"
+        NH_SD_NAME=""
+        return 1
+    fi
+    nh_label
+    NH_SD_NAME="$NH_LABEL.1-2-3-4.sslip.io"
+    nh_sd_ask "$NH_SD_NAME"
+    if [ "$NH_Q" = "ok" ]; then NH_SD=ok; NH_SD_DETAIL="sslip"; return 0; fi
+    NH_SD_DETAIL="sslip:$NH_Q"
+    nh_label
+    nh_sd_ask "$NH_LABEL.1.2.3.4.nip.io"
+    if [ "$NH_Q" = "ok" ]; then NH_SD=ok; NH_SD_DETAIL="nip"; return 0; fi
+    NH_SD_DETAIL="$NH_SD_DETAIL,nip:$NH_Q"
+    NH_SD=fail
+    return 1
+}
+
+# LAN path: dnsmasq on 127.0.0.1:53. NH_LAN = ok | noanswer | timeout.
+# MEASURED (BusyBox nslookup): an answer of any rcode exits 0, no server
+# reachable exits 1 after 5 s with "no servers could be reached".
+nh_probe_lan() {
+    nh_label
+    nh_o=$($NH_TIMEOUT 12 $NH_NSLOOKUP "$NH_LABEL.1-2-3-4.sslip.io" 127.0.0.1 2>&1)
+    if [ $? -ne 0 ]; then NH_LAN=timeout; return 1; fi
+    case "$nh_o" in
+        *1.2.3.4*) NH_LAN=ok; return 0 ;;
+    esac
+    NH_LAN=noanswer
+    return 1
+}
+
+# Is dnsmasq itself alive? A local-domain name (local=/lan/) is answered by
+# dnsmasq without any upstream, so this is WAN- and smartdns-independent.
+nh_dnsmasq_alive() {
+    $NH_TIMEOUT 12 $NH_NSLOOKUP "$NH_LOCAL_NAME" 127.0.0.1 >/dev/null 2>&1
+}
+
+# The carrier's first resolver, from resolv.conf.auto (no fork).
+nh_carrier_ip() {
+    NH_CARRIER=""
+    [ -r "$NH_RESOLV" ] || return 1
+    while read -r nh_k nh_v nh_x; do
+        [ "$nh_k" = "nameserver" ] || continue
+        case "$nh_v" in 127.*|*:*|'') continue ;; esac
+        NH_CARRIER="$nh_v"
+        break
+    done < "$NH_RESOLV"
+    [ -n "$NH_CARRIER" ]
+}
+
+# nh_heal_gate -> 0 when a smartdns heal is justified (see header).
+nh_heal_gate() {
+    if [ -n "$NH_SD_NAME" ]; then
+        nh_sd_ask "$NH_SD_NAME"
+        if [ "$NH_Q" = "ok" ]; then
+            nh_skip "same_name_answered"
+            return 1
+        fi
+    fi
+    if ! nh_carrier_ip; then
+        nh_skip "no_carrier_resolver"
+        return 1
+    fi
+    nh_label
+    nh_o=$($NH_TIMEOUT 12 $NH_NSLOOKUP "${NH_SD_NAME:-$NH_LABEL.1-2-3-4.sslip.io}" "$NH_CARRIER" 2>&1)
+    if [ $? -ne 0 ]; then nh_skip "carrier_also_failed"; return 1; fi
+    case "$nh_o" in
+        *1.2.3.4*) return 0 ;;
+    esac
+    nh_skip "carrier_also_failed"
+    return 1
+}
+
+nh_skip() {
+    [ "$NH_LAST_SKIP" = "$1" ] && return 0
+    NH_LAST_SKIP="$1"
+    nh_event heal_skipped "$1"
+}
+
+# --- failover (runtime-only uci delta, see header) ----------------------------
+
+nh_server_list() {  # -> NH_V: dnsmasq server list of section $1
+    nh_uget "dhcp.$1.server"
+}
+
+nh_has_entry() {  # nh_has_entry LIST ENTRY
+    case " $1 " in *" $2 "*) return 0 ;; esac
+    return 1
+}
+
+nh_failover() {
+    if [ "$NH_HAVE_SD_LIB" != "1" ]; then
+        nh_skip "no_smartdns_lib"; return 1
+    fi
+    nh_sec=$(smartdns_dnsmasq_section) || { nh_skip "no_dnsmasq_section"; return 1; }
+    nh_entry="127.0.0.1#$NH_SD_PORT"
+    nh_server_list "$nh_sec"
+    if ! nh_has_entry "$NH_V" "$nh_entry"; then
+        nh_skip "not_wired"
+        return 1
+    fi
+    # Someone else's staged dhcp changes would ride along with our reload.
+    nh_pend=$($NH_UCI changes dhcp 2>/dev/null)
+    if [ -n "$nh_pend" ]; then
+        nh_skip "dhcp_has_pending_changes"
+        return 1
+    fi
+    nh_heal_allowed failover || return 1
+    nh_heal_taken
+    if [ "$NH_DRY" != "1" ]; then
+        printf 'section=%s entry=%s ts=%s\n' "$nh_sec" "$nh_entry" "$NH_WALL" \
+            > "$NH_MARKER.tmp" 2>/dev/null && mv -f "$NH_MARKER.tmp" "$NH_MARKER" 2>/dev/null
+        $NH_UCI -q del_list "dhcp.$nh_sec.server=$nh_entry" 2>/dev/null
+        nh_initd dnsmasq reload
+    fi
+    [ "$NH_DRY" = "1" ] || NH_FO=1
+    NH_FO_SEC="$nh_sec"
+    NH_FO_ENTRY="$nh_entry"
+    NH_PHASE=failover
+    NH_SD_OK=0
+    nh_event failover "dnsmasq stops using $nh_entry (uncommitted; reboot restores)"
+    return 0
+}
+
+# nh_failback REASON [force] -> undo our delta; re-wire if a commit kept it.
+# `force` skips the heal budget (disable / cancel paths restore the operator's
+# configuration and must not be blocked).
+nh_failback() {
+    if [ "$2" != "force" ]; then
+        nh_heal_allowed failback || return 1
+        nh_heal_taken
+    fi
+    nh_sec="$NH_FO_SEC"
+    nh_entry="$NH_FO_ENTRY"
+    if [ "$NH_DRY" != "1" ] && [ "$NH_FO" = "1" ]; then
+        nh_pend=$($NH_UCI changes dhcp 2>/dev/null)
+        case "$nh_pend" in
+            *".server-='$nh_entry'"*)
+                $NH_UCI -q revert "dhcp.$nh_sec.server" 2>/dev/null ;;
+        esac
+        nh_initd dnsmasq reload
+        nh_uget quecmanager.smartdns.lan_dns
+        nh_lan="$NH_V"
+        nh_server_list "$nh_sec"
+        if [ "$nh_lan" = "1" ] && ! nh_has_entry "$NH_V" "$nh_entry" \
+            && [ "$NH_HAVE_SD_LIB" = "1" ] && [ "$1" != "lan_dns_off" ]; then
+            # Our delta was committed by someone else: restore with the
+            # feature's own wiring path.
+            smartdns_wire >/dev/null 2>&1
+            nh_event rewired "loopback entry had been committed away; smartdns_wire"
+        fi
+        rm -f "$NH_MARKER" 2>/dev/null
+    fi
+    NH_FO=0
+    NH_FO_SEC=""
+    NH_FO_ENTRY=""
+    NH_PHASE=normal
+    NH_SD_FAIL=0
+    NH_POST_FAIL=0
+    nh_event failback "$1"
+    return 0
+}
+
+# First tick of a fresh boot (no runtime state): a marker means we were failed
+# over when the box went down. The uncommitted delta died with /tmp; if a
+# commit made it persistent, put the operator's wiring back now.
+nh_boot_reconcile() {
+    [ -f "$NH_MARKER" ] || return 0
+    nh_sec=""
+    nh_entry=""
+    while read -r nh_a nh_b nh_c; do
+        nh_sec="${nh_a#section=}"
+        nh_entry="${nh_b#entry=}"
+    done < "$NH_MARKER"
+    nh_uget quecmanager.smartdns.lan_dns
+    nh_lan="$NH_V"
+    nh_uget quecmanager.smartdns.enabled
+    nh_en="$NH_V"
+    nh_server_list "$nh_sec"
+    if [ "$nh_lan" = "1" ] && [ "$nh_en" = "1" ] && [ -n "$nh_entry" ] \
+        && ! nh_has_entry "$NH_V" "$nh_entry"; then
+        if [ "$NH_DRY" != "1" ] && [ "$NH_HAVE_SD_LIB" = "1" ]; then
+            smartdns_wire >/dev/null 2>&1
+        fi
+        nh_event boot_rewire "failover delta had been committed; restored with smartdns_wire"
+    else
+        nh_event failover_cleared_by_reboot "$nh_entry"
+    fi
+    [ "$NH_DRY" = "1" ] || rm -f "$NH_MARKER" 2>/dev/null
+}
+
+# --- smartdns custom config: last-known-good ----------------------------------
+#
+# `smartdns test -c` is NOT a validator: measured on the X75 (smartdns-rs
+# 0.13.1) it exits 0 for a bogus directive, `bind not-a-port`, a bare `server`
+# and a MISSING file. So "valid" here is the feature's own directive allowlist
+# (smartdns_custom_directives) - the same check the save path uses - and "will
+# not start" is observed: the port is not listening after a restart.
+# The bind proof (smartdns_validate_text) is NOT run: it starts a second
+# daemon, which is not something a 60 s loop should do.
+nh_config_tick() {
+    NH_CFG=absent
+    [ -f "$NH_SD_CUSTOM" ] || return 0
+    if [ -z "$NH_CFG_MD5" ] || [ "$NH_CFG_CHECK" -le 0 ] || [ "$NH_SD" != "ok" ]; then
+        nh_m=$(md5sum < "$NH_SD_CUSTOM" 2>/dev/null)
+        nh_m="${nh_m%% *}"
+        NH_CFG_CHECK="$NH_LKG_CHECK_TICKS"
+        if [ "$nh_m" != "$NH_CFG_MD5" ]; then
+            NH_CFG_MD5="$nh_m"
+            NH_CFG_VALID=1
+            if [ "$NH_HAVE_SD_LIB" = "1" ] && command -v smartdns_custom_directives >/dev/null 2>&1; then
+                smartdns_custom_directives "$NH_SD_CUSTOM" >/dev/null 2>&1 || NH_CFG_VALID=0
+            fi
+            NH_CFG_NOTED=""
+        fi
+    fi
+    NH_CFG_CHECK=$((NH_CFG_CHECK - 1))
+    if [ "$NH_CFG_VALID" = "1" ]; then NH_CFG=ok; else NH_CFG=invalid; fi
+
+    # Snapshot: valid AND smartdns healthy continuously for NH_LKG_AFTER.
+    if [ "$NH_CFG" = "ok" ] && [ "$NH_SD_OK_SINCE" -ge 0 ] \
+        && [ $((NH_MONO - NH_SD_OK_SINCE)) -ge "$NH_LKG_AFTER" ] \
+        && [ -n "$NH_CFG_MD5" ] && [ "$NH_CFG_MD5" != "$NH_LKG_MD5" ]; then
+        if cp "$NH_SD_CUSTOM" "$NH_LKG.tmp" 2>/dev/null && mv -f "$NH_LKG.tmp" "$NH_LKG" 2>/dev/null; then
+            NH_LKG_MD5="$NH_CFG_MD5"
+            nh_event config_lkg_saved "md5 $NH_CFG_MD5"
+        fi
+    fi
+}
+
+# Returns 0 when it acted (one DNS heal per tick).
+nh_config_heal() {
+    [ "$NH_CFG" = "absent" ] && return 1
+    nh_bad=0
+    # Bad file AND the resolver is unhealthy. A file our allowlist does not
+    # know that is serving fine is reported, never replaced.
+    if [ "$NH_CFG" = "invalid" ] && [ "$NH_SD" != "ok" ] \
+        && [ "$NH_SD_FAIL" -ge "$NH_FAIL_THRESHOLD" ]; then
+        nh_bad=2
+    fi
+    # Will not start: still not listening a tick or more after our restart.
+    if [ "$NH_SD" = "down" ] && [ "$NH_SD_FAIL" -ge "$NH_FAIL_THRESHOLD" ] \
+        && [ "$NH_LAST_SD_RESTART" -gt "$NH_NEVER" ]; then
+        nh_since "$NH_LAST_SD_RESTART"
+        [ "$NH_I" -ge "$NH_TICK" ] && [ "$NH_I" -lt "$NH_FO_RESTART_MIN" ] && nh_bad=1
+    fi
+    if [ "$NH_CFG" = "invalid" ] && [ "$NH_SD" = "ok" ] && [ "$NH_CFG_NOTED" != "serving" ]; then
+        NH_CFG_NOTED=serving
+        nh_event config_invalid_but_serving "md5 $NH_CFG_MD5"
+    fi
+    [ "$nh_bad" = "0" ] && return 1
+    if [ ! -f "$NH_LKG" ] || [ -z "$NH_LKG_MD5" ]; then
+        if [ "$NH_CFG_NOTED" != "nolkg" ]; then
+            NH_CFG_NOTED=nolkg
+            nh_event config_bad_no_lkg "md5 $NH_CFG_MD5"
+        fi
+        return 1
+    fi
+    [ "$NH_LKG_MD5" = "$NH_CFG_MD5" ] && return 1
+    nh_since "$NH_LAST_CFG_RESTORE"
+    [ "$NH_I" -ge "$NH_CFG_RESTORE_MIN" ] || return 1
+    # A failing-but-listening resolver with a bad file: same gate as a restart,
+    # so a wildcard-provider outage cannot rewrite the operator's file.
+    if [ "$nh_bad" = "2" ] && [ "$NH_SD" != "down" ]; then
+        nh_heal_gate || return 1
+    fi
+    nh_heal_allowed config_restore || return 1
+    nh_heal_taken
+    NH_LAST_CFG_RESTORE="$NH_MONO"
+    NH_LAST_SD_RESTART="$NH_MONO"
+    if [ "$NH_DRY" != "1" ]; then
+        cp "$NH_SD_CUSTOM" "$NH_BAD" 2>/dev/null
+        nh_dir="${NH_SD_CUSTOM%/*}"
+        if cp "$NH_LKG" "$nh_dir/.smartdns.custom.conf.nh" 2>/dev/null; then
+            chmod 0600 "$nh_dir/.smartdns.custom.conf.nh" 2>/dev/null
+            mv -f "$nh_dir/.smartdns.custom.conf.nh" "$NH_SD_CUSTOM" 2>/dev/null
+        fi
+        nh_initd smartdns-qm restart
+        NH_CFG_MD5=""
+    fi
+    nh_event config_restored "md5 $NH_CFG_MD5 -> $NH_LKG_MD5 (bad copy kept)"
+    return 0
+}
+
+# --- the DNS ladder -------------------------------------------------------------
+
+nh_sd_restart() {  # nh_sd_restart WHY
+    nh_heal_allowed smartdns_restart || return 1
+    nh_heal_taken
+    NH_LAST_SD_RESTART="$NH_MONO"
+    nh_initd smartdns-qm restart
+    nh_event smartdns_restart "$1"
+    return 0
+}
+
+# The smartdns ladder. Returns 0 when it acted.
+nh_sd_ladder() {
+    [ "$NH_SD_ENABLED" = "1" ] || return 1
+    [ "$NH_SD" = "unsupported" ] && return 1
+    if [ "$NH_PHASE" = "normal" ] && [ "$NH_SD_FAIL" -ge "$NH_FAIL_THRESHOLD" ]; then
+        nh_since "$NH_LAST_SD_RESTART"
+        if [ "$NH_I" -lt "$NH_RESTART_MIN" ]; then
+            # A restart already ran recently and it is still failing: that is
+            # the post-restart case.
+            NH_PHASE=restarted
+        else
+            nh_heal_gate || return 1
+            nh_sd_restart "$NH_SD_FAIL failed probes ($NH_SD_DETAIL)" || return 1
+            NH_PHASE=restarted
+            NH_POST_FAIL=0
+            return 0
+        fi
+    fi
+    case "$NH_PHASE" in
+        restarted)
+            [ "$NH_POST_FAIL" -ge "$NH_POST_RESTART_FAILS" ] || return 1
+            if [ "$NH_LAN_DNS" = "1" ]; then
+                nh_heal_gate || return 1
+                nh_failover
+                return $?
+            fi
+            # Not wired: the LAN does not depend on smartdns. Round the ladder
+            # again (restarts stay limited to 1 / 15 min and the budget).
+            if [ "$NH_UNWIRED_NOTED" != "1" ]; then
+                NH_UNWIRED_NOTED=1
+                nh_event smartdns_down_unwired "lan_dns=0, LAN unaffected"
+            fi
+            NH_PHASE=normal
+            NH_POST_FAIL=0
+            ;;
+        failover)
+            if [ "$NH_SD_OK" -ge "$NH_FAILBACK_OKS" ]; then
+                nh_failback "$NH_SD_OK healthy probes"
+                return $?
+            fi
+            if [ "$NH_SD" != "ok" ] && [ "$NH_SD_FAIL" -ge "$NH_FAIL_THRESHOLD" ]; then
+                nh_since "$NH_LAST_SD_RESTART"
+                if [ "$NH_I" -ge "$NH_FO_RESTART_MIN" ]; then
+                    nh_sd_restart "still failing while failed over"
+                    return $?
+                fi
+            fi
+            ;;
+    esac
+    return 1
+}
+
+nh_dns_heal() {
+    # One DNS heal per tick; the config check first because a restart cannot
+    # fix a config that will not start.
+    nh_config_heal && return 0
+    nh_sd_ladder && return 0
+
+    # dnsmasq itself: only when the LAN probe timed out, confirmed locally.
+    [ "$NH_DM_DEAD" -ge "$NH_DNSMASQ_FAILS" ] || return 1
+    nh_since "$NH_LAST_DM_RESTART"
+    [ "$NH_I" -ge "$NH_DNSMASQ_MIN" ] || return 1
+    nh_heal_allowed dnsmasq_restart || return 1
+    nh_heal_taken
+    NH_LAST_DM_RESTART="$NH_MONO"
+    nh_initd dnsmasq restart
+    NH_DM_DEAD=0
+    nh_event dnsmasq_restart "no answer for a local name on 127.0.0.1:53"
+    return 0
+}
+
+# --- tpws blackhole guard ------------------------------------------------------
+
+nh_tpws_tick() {
+    NH_TPWS=off
+    [ "$NH_HAVE_DPI_LIB" = "1" ] || { NH_TPWS=nolib; return 0; }
+    dpi_check_tpws_binary 2>/dev/null || { NH_TPWS=absent; return 0; }
+    if ! dpi_tpws_rules_present; then
+        NH_TPWS_ABSENT=0
+        if [ "$NH_VO_TPWS" = "1" ]; then NH_TPWS=norules; fi
+        return 0
+    fi
+    dpi_tpws_listener_state
+    nh_st=$?
+    case "$nh_st" in
+        0) NH_TPWS=ok; NH_TPWS_ABSENT=0; return 0 ;;
+        1) NH_TPWS=blackhole; NH_TPWS_ABSENT=$((NH_TPWS_ABSENT + 1)) ;;
+        *) NH_TPWS=unknown; NH_TPWS_ABSENT=0; return 0 ;;
+    esac
+    [ "$NH_TPWS_ABSENT" -ge "$NH_TPWS_FAILS" ] || return 0
+    # Removing the jump only ever makes LAN traffic go direct, so it is not
+    # held by the heal budget, the boot grace or the WAN gate.
+    [ "$NH_DRY" = "1" ] || dpi_tpws_rules_remove
+    NH_TPWS_ABSENT=0
+    NH_TPWS_REMOVALS=$((NH_TPWS_REMOVALS + 1))
+    # The removal always runs; the event is rate-limited, because a supervisor
+    # whose child is alive but not listening re-adds the jump every ~30 s and
+    # one line per removal would be flash wear, not information.
+    nh_since "$NH_LAST_TPWS_EVENT"
+    if [ "$NH_I" -ge "$NH_DPI_MIN" ]; then
+        NH_LAST_TPWS_EVENT="$NH_MONO"
+        nh_event tpws_rules_removed "redirect present, listener absent $NH_TPWS_FAILS ticks ($NH_TPWS_REMOVALS removals)"
+        NH_TPWS_REMOVALS=0
+    fi
+    if [ "$NH_VO_TPWS" = "1" ]; then
+        nh_since "$NH_LAST_DPI_RESTART"
+        [ "$NH_I" -ge "$NH_DPI_MIN" ] || return 0
+        nh_heal_allowed dpi_restart || return 0
+        nh_heal_taken
+        NH_LAST_DPI_RESTART="$NH_MONO"
+        nh_initd qmanager_dpi restart
+        nh_event dpi_restart "after removing orphaned redirect rules"
+    fi
+    return 0
+}
+
+# --- Force-TCP drift --------------------------------------------------------------
+
+nh_ftcp_tick() {
+    NH_FTCP=absent
+    [ -x "$NH_FORCE_TCP" ] || return 0
+    nh_o=$("$NH_FORCE_TCP" status 2>/dev/null)
+    nh_e=""
+    nh_a=""
+    for nh_w in $nh_o; do
+        case "$nh_w" in
+            enabled=*) nh_e="${nh_w#enabled=}" ;;
+            active=*) nh_a="${nh_w#active=}" ;;
+        esac
+    done
+    case "$nh_e$nh_a" in
+        00|11) NH_FTCP=ok; return 0 ;;
+        01|10) NH_FTCP=drift ;;
+        *) NH_FTCP=unknown; return 0 ;;
+    esac
+    nh_since "$NH_LAST_FTCP"
+    [ "$NH_I" -ge "$NH_FTCP_MIN" ] || return 0
+    nh_heal_allowed force_tcp_sync || return 0
+    nh_heal_taken
+    NH_LAST_FTCP="$NH_MONO"
+    [ "$NH_DRY" = "1" ] || "$NH_FORCE_TCP" sync >/dev/null 2>&1
+    nh_event force_tcp_resynced "enabled=$nh_e active=$nh_a"
+}
+
+# --- state ----------------------------------------------------------------------
+
+nh_state_defaults() {
+    NH_PHASE=normal; NH_FO=0; NH_FO_SEC=""; NH_FO_ENTRY=""
+    NH_SD_FAIL=0; NH_SD_OK=0; NH_POST_FAIL=0; NH_DM_DEAD=0; NH_TPWS_ABSENT=0
+    NH_SD_OK_SINCE=-1; NH_MARKS=""; NH_EXHAUSTED=0
+    NH_LAST_SD_RESTART=$NH_NEVER; NH_LAST_DM_RESTART=$NH_NEVER
+    NH_LAST_DPI_RESTART=$NH_NEVER; NH_LAST_FTCP=$NH_NEVER; NH_LAST_CFG_RESTORE=$NH_NEVER
+    NH_LAST_TPWS_EVENT=$NH_NEVER; NH_TPWS_REMOVALS=0
+    NH_LAST_EVENT=""; NH_LAST_EVENT_TS=0; NH_LKG_MD5=""; NH_STARTED=0; NH_TICK_N=0
+    NH_PREV_WAN=""; NH_PREV_SD=""; NH_PREV_LAN=""; NH_PREV_EN=""; NH_PREV_DRY=""
+}
+
+# Resume after a procd respawn (same boot: /var/run survives a respawn, not a
+# reboot). Returns 1 when there is nothing to resume.
+nh_state_load() {
+    [ -r "$NH_JSON" ] || return 1
+    NH_J=""
+    read -r NH_J 2>/dev/null < "$NH_JSON"
+    nh_jget mono || return 1
+    nh_int "$NH_V" -1
+    # A json from a previous boot (cannot normally survive /var/run, but a
+    # test or a persistent /var/run must not resume stale timers).
+    [ "$NH_I" -le "$NH_MONO" ] || return 1
+    nh_jget phase && NH_PHASE="$NH_V"
+    case "$NH_PHASE" in normal|restarted|failover) ;; *) NH_PHASE=normal ;; esac
+    for nh_k in failover:NH_FO sd_fail:NH_SD_FAIL sd_ok:NH_SD_OK post_restart_fail:NH_POST_FAIL \
+        dm_dead:NH_DM_DEAD tpws_absent:NH_TPWS_ABSENT sd_ok_since:NH_SD_OK_SINCE \
+        budget_exhausted:NH_EXHAUSTED last_sd_restart:NH_LAST_SD_RESTART \
+        last_dm_restart:NH_LAST_DM_RESTART last_dpi_restart:NH_LAST_DPI_RESTART \
+        last_tpws_event:NH_LAST_TPWS_EVENT tpws_removals:NH_TPWS_REMOVALS \
+        last_ftcp_sync:NH_LAST_FTCP last_cfg_restore:NH_LAST_CFG_RESTORE \
+        last_event_ts:NH_LAST_EVENT_TS started:NH_STARTED ticks:NH_TICK_N; do
+        nh_jget "${nh_k%%:*}" || continue
+        eval "nh_d=\$${nh_k#*:}"
+        nh_int "$NH_V" "$nh_d"
+        eval "${nh_k#*:}=\$NH_I"
+    done
+    nh_jget fo_sec && NH_FO_SEC="$NH_V"
+    nh_jget fo_entry && NH_FO_ENTRY="$NH_V"
+    nh_jget heal_marks && NH_MARKS="$NH_V"
+    nh_jget lkg_md5 && NH_LKG_MD5="$NH_V"
+    nh_jget last_event && NH_LAST_EVENT="$NH_V"
+    nh_jget wan && NH_PREV_WAN="$NH_V"
+    nh_jget sd_state && NH_PREV_SD="$NH_V"
+    nh_jget lan && NH_PREV_LAN="$NH_V"
+    nh_jget enabled && NH_PREV_EN="$NH_V"
+    nh_jget dry_run && NH_PREV_DRY="$NH_V"
+    case "$NH_FO_SEC$NH_FO_ENTRY" in *[!]A-Za-z0-9_@.#[]*) NH_FO_SEC=""; NH_FO_ENTRY="" ;; esac
+    return 0
+}
+
+nh_state_write() {
+    nh_budget_prune
+    nh_clean "$NH_SD_DETAIL"; nh_sdd="$NH_C"
+    printf '{"ts":%s,"mono":%s,"started":%s,"ticks":%s,"enabled":%s,"dry_run":%s,"wan":"%s","wan_src":"%s","smartdns":"%s","smartdns_detail":"%s","lan":"%s","dnsmasq":"%s","tpws":"%s","force_tcp":"%s","config":"%s","phase":"%s","failover":%s,"fo_sec":"%s","fo_entry":"%s","sd_fail":%s,"sd_ok":%s,"post_restart_fail":%s,"dm_dead":%s,"tpws_absent":%s,"sd_ok_since":%s,"last_sd_restart":%s,"last_dm_restart":%s,"last_dpi_restart":%s,"last_ftcp_sync":%s,"last_cfg_restore":%s,"heal_marks":"%s","heals_last_hour":%s,"budget_exhausted":%s,"last_event":"%s","last_event_ts":%s,"lkg_md5":"%s","sd_state":"%s","last_tpws_event":%s,"tpws_removals":%s}\n' \
+        "$NH_WALL" "$NH_MONO" "$NH_STARTED" "$NH_TICK_N" "$NH_EN" "$NH_DRY" \
+        "$NH_WAN" "$NH_WAN_SRC" "$NH_SD" "$nh_sdd" "$NH_LAN" "$NH_DM" "$NH_TPWS" "$NH_FTCP" "$NH_CFG" \
+        "$NH_PHASE" "$NH_FO" "$NH_FO_SEC" "$NH_FO_ENTRY" "$NH_SD_FAIL" "$NH_SD_OK" "$NH_POST_FAIL" \
+        "$NH_DM_DEAD" "$NH_TPWS_ABSENT" "$NH_SD_OK_SINCE" "$NH_LAST_SD_RESTART" "$NH_LAST_DM_RESTART" \
+        "$NH_LAST_DPI_RESTART" "$NH_LAST_FTCP" "$NH_LAST_CFG_RESTORE" "$NH_MARKS" "$NH_HEALS" \
+        "$NH_EXHAUSTED" "$NH_LAST_EVENT" "$NH_LAST_EVENT_TS" "$NH_LKG_MD5" "$NH_PREV_SD" \
+        "$NH_LAST_TPWS_EVENT" "$NH_TPWS_REMOVALS" \
+        > "$NH_JSON.tmp" 2>/dev/null && mv -f "$NH_JSON.tmp" "$NH_JSON" 2>/dev/null
+}
+
+# --- one tick -------------------------------------------------------------------
+
+nh_tick() {
+    nh_clock
+    NH_TICK_N=$((NH_TICK_N + 1))
+    NH_SD=off; NH_SD_DETAIL=""; NH_LAN=skip; NH_DM=skip; NH_TPWS=off; NH_FTCP=absent
+    NH_WAN=skip; NH_WAN_SRC=""
+
+    nh_uget quecmanager.net_health.enabled
+    NH_EN=1
+    [ "$NH_V" = "0" ] && NH_EN=0
+    [ -n "$NH_FORCE_ENABLED" ] && NH_EN="$NH_FORCE_ENABLED"
+    if [ "$NH_EN" = "1" ]; then
+        nh_uget quecmanager.net_health.dry_run
+        NH_DRY=0
+        [ "$NH_V" = "1" ] && NH_DRY=1
+        [ -n "$NH_FORCE_DRY_RUN" ] && NH_DRY="$NH_FORCE_DRY_RUN"
+    fi
+
+    if [ "$NH_PREV_EN" != "$NH_EN" ]; then
+        if [ "$NH_EN" = "1" ]; then nh_event enabled ""; elif [ -n "$NH_PREV_EN" ]; then nh_event disabled ""; fi
+        NH_PREV_EN="$NH_EN"
+    fi
+    if [ "$NH_EN" != "1" ]; then
+        # Off means off - but a failover we made is undone first, so turning
+        # the watchdog off restores the operator's DNS.
+        [ "$NH_PHASE" = "failover" ] && nh_failback "watchdog disabled" force
+        NH_CFG=skip
+        nh_state_write
+        return 0
+    fi
+    if [ "$NH_PREV_DRY" != "$NH_DRY" ]; then
+        [ -n "$NH_PREV_DRY" ] && nh_event dry_run_changed "dry_run=$NH_DRY"
+        NH_PREV_DRY="$NH_DRY"
+    fi
+
+    # Maintenance: an install holds the watchcat lock; never heal under it.
+    NH_MAINT=0
+    if [ -e "$NH_MAINT_LOCK" ]; then
+        nh_lm=$(date -r "$NH_MAINT_LOCK" +%s 2>/dev/null)
+        nh_int "$nh_lm" 0
+        [ $((NH_WALL - NH_I)) -lt "$NH_MAINT_STALE" ] && NH_MAINT=1
+    fi
+
+    # -- settings, one `uci -q get` each --
+    nh_uget quecmanager.smartdns.enabled; NH_SD_ENABLED="$NH_V"
+    nh_uget quecmanager.smartdns.lan_dns; NH_LAN_DNS="$NH_V"
+    nh_uget quecmanager.smartdns.port
+    case "$NH_V" in ''|*[!0-9]*) NH_SD_PORT=5353 ;; *) NH_SD_PORT="$NH_V" ;; esac
+
+    # A failover the operator overtook: smartdns off, LAN DNS off, or wiring
+    # rewritten by the smartdns page.
+    if [ "$NH_PHASE" = "failover" ]; then
+        if [ "$NH_SD_ENABLED" != "1" ]; then
+            nh_failback "smartdns disabled by operator" force
+        elif [ "$NH_LAN_DNS" != "1" ]; then
+            nh_failback lan_dns_off force
+        elif [ "$NH_FO" = "1" ] && [ -n "$NH_FO_SEC" ]; then
+            nh_server_list "$NH_FO_SEC"
+            if nh_has_entry "$NH_V" "$NH_FO_ENTRY"; then
+                rm -f "$NH_MARKER" 2>/dev/null
+                NH_FO=0; NH_PHASE=normal; NH_SD_OK=0
+                nh_event failover_overridden "loopback entry is back in dnsmasq's list"
+            fi
+        fi
+    fi
+
+    # -- a. WAN gate --
+    if nh_wan_check; then NH_WAN=up; else NH_WAN=down; fi
+    if [ "$NH_PREV_WAN" != "$NH_WAN" ]; then
+        if [ "$NH_WAN" = "down" ]; then nh_event wan_down "$NH_WAN_SRC"
+        elif [ -n "$NH_PREV_WAN" ]; then nh_event wan_up "$NH_WAN_SRC"; fi
+        NH_PREV_WAN="$NH_WAN"
+    fi
+
+    if [ "$NH_WAN" = "up" ]; then
+        # -- b. probes --
+        if [ "$NH_SD_ENABLED" = "1" ]; then
+            if [ "$NH_SD_CAPABLE" = "1" ]; then
+                if nh_probe_smartdns; then
+                    NH_SD_FAIL=0
+                    NH_SD_OK=$((NH_SD_OK + 1))
+                    [ "$NH_SD_OK_SINCE" -ge 0 ] || NH_SD_OK_SINCE="$NH_MONO"
+                    if [ "$NH_PHASE" = "restarted" ]; then
+                        NH_PHASE=normal
+                        NH_POST_FAIL=0
+                    fi
+                    NH_UNWIRED_NOTED=0
+                    NH_LAST_SKIP=""
+                else
+                    NH_SD_FAIL=$((NH_SD_FAIL + 1))
+                    NH_SD_OK=0
+                    NH_SD_OK_SINCE=-1
+                    [ "$NH_PHASE" = "restarted" ] && NH_POST_FAIL=$((NH_POST_FAIL + 1))
+                fi
+            else
+                NH_SD=unsupported
+            fi
+        else
+            NH_SD=off
+            NH_SD_FAIL=0
+            NH_SD_OK=0
+            NH_SD_OK_SINCE=-1
+            [ "$NH_PHASE" = "failover" ] || NH_PHASE=normal
+        fi
+        # Transitions are logged at the heal threshold, not per flap.
+        if [ "$NH_SD" = "ok" ] && [ "$NH_PREV_SD" = "fail" ]; then
+            nh_event smartdns_recovered "$NH_SD_DETAIL"; NH_PREV_SD=ok
+        elif [ "$NH_SD" != "ok" ] && [ "$NH_SD" != "off" ] && [ "$NH_SD_FAIL" -ge "$NH_FAIL_THRESHOLD" ] \
+            && [ "$NH_PREV_SD" != "fail" ]; then
+            nh_event smartdns_failing "$NH_SD_FAIL probes: $NH_SD_DETAIL"; NH_PREV_SD=fail
+        elif [ "$NH_SD" = "ok" ]; then
+            NH_PREV_SD=ok
+        fi
+
+        nh_probe_lan
+        NH_DM=ok
+        if [ "$NH_LAN" = "timeout" ]; then
+            if nh_dnsmasq_alive; then
+                NH_DM=ok
+                NH_DM_DEAD=0
+            else
+                NH_DM=down
+                NH_DM_DEAD=$((NH_DM_DEAD + 1))
+            fi
+        else
+            NH_DM_DEAD=0
+        fi
+        if [ "$NH_LAN" = "ok" ] && [ "$NH_PREV_LAN" != "ok" ] && [ -n "$NH_PREV_LAN" ]; then
+            nh_event lan_dns_recovered ""
+        elif [ "$NH_LAN" != "ok" ] && [ "$NH_PREV_LAN" = "ok" ]; then
+            nh_event lan_dns_failing "$NH_LAN"
+        fi
+        NH_PREV_LAN="$NH_LAN"
+
+        # -- d. config bookkeeping, c. heals --
+        if [ "$NH_SD_ENABLED" = "1" ]; then nh_config_tick; else NH_CFG=skip; fi
+        nh_dns_heal
+    else
+        # WAN down: no DNS action; streaks restart from fresh evidence.
+        NH_SD=skip; NH_CFG=skip
+        NH_SD_FAIL=0; NH_SD_OK=0; NH_SD_OK_SINCE=-1; NH_DM_DEAD=0; NH_POST_FAIL=0
+    fi
+
+    # -- e, f. local invariants, WAN-independent --
+    nh_uget quecmanager.video_optimizer.enabled; nh_vo="$NH_V"
+    NH_VO_TPWS=0
+    if [ "$nh_vo" = "1" ]; then
+        nh_uget quecmanager.video_optimizer.engine; nh_eng="$NH_V"
+        nh_uget quecmanager.traffic_masquerade.enabled; nh_masq="$NH_V"
+        if [ "$nh_masq" != "1" ] && { [ -z "$nh_eng" ] || [ "$nh_eng" = "tpws" ]; }; then
+            NH_VO_TPWS=1
+        fi
+    fi
+    nh_tpws_tick
+    nh_ftcp_tick
+
+    nh_budget_prune
+    [ "$NH_HEALS" -lt "$NH_BUDGET" ] && NH_EXHAUSTED=0
+    nh_state_write
+}
+
+# --- main ------------------------------------------------------------------------
+
+mkdir -p "$NH_RUN_DIR" "$NH_DATA_DIR" 2>/dev/null
+NH_EV_LINES=0
+if [ -f "$NH_EVENTS" ]; then
+    nh_wc=$(wc -l < "$NH_EVENTS" 2>/dev/null)
+    set -- $nh_wc
+    nh_int "${1:-0}" 0
+    NH_EV_LINES="$NH_I"
+fi
+NH_TICKS_DONE=0
+NH_WALL_OFF=""
+NH_SEQ=0
+NH_CFG_MD5=""; NH_CFG_VALID=1; NH_CFG_CHECK=0; NH_CFG_NOTED=""
+NH_LAST_SKIP=""; NH_LAST_HOLD=""; NH_UNWIRED_NOTED=0
+NH_DRY=0; NH_EN=1; NH_HEALS=0; NH_MAINT=0
+NH_SD=off; NH_SD_DETAIL=""; NH_LAN=skip; NH_DM=skip; NH_TPWS=off; NH_FTCP=absent
+NH_CFG=skip; NH_WAN=skip; NH_WAN_SRC=""; NH_SD_ENABLED=""; NH_LAN_DNS=""; NH_SD_PORT=5353
+
+nh_clock
+nh_state_defaults
+if nh_state_load; then
+    NH_RESUMED=1
+else
+    NH_RESUMED=0
+    NH_STARTED="$NH_WALL"
+fi
+[ -f "$NH_LKG" ] && [ -z "$NH_LKG_MD5" ] && {
+    NH_LKG_MD5=$(md5sum < "$NH_LKG" 2>/dev/null)
+    NH_LKG_MD5="${NH_LKG_MD5%% *}"
+}
+
+# The probe needs smartdns-rs's `resolve`; the OpenWrt C build has none.
+NH_SD_CAPABLE=0
+if [ -z "$NH_SMARTDNS" ] && [ "$NH_HAVE_SD_LIB" = "1" ]; then
+    NH_SMARTDNS=$(smartdns_bin 2>/dev/null)
+fi
+if [ -n "$NH_SMARTDNS" ] && [ -x "$NH_SMARTDNS" ]; then
+    case "$("$NH_SMARTDNS" resolve --help 2>&1)" in
+        *"@global-server"*|*"DNS resolution"*) NH_SD_CAPABLE=1 ;;
+    esac
+fi
+
+# Dry run must be known before the first event of this run.
+nh_uget quecmanager.net_health.dry_run
+[ "$NH_V" = "1" ] && NH_DRY=1
+[ -n "$NH_FORCE_DRY_RUN" ] && NH_DRY="$NH_FORCE_DRY_RUN"
+if [ "$NH_RESUMED" = "1" ]; then
+    nh_event resumed "phase=$NH_PHASE failover=$NH_FO"
+else
+    nh_event started "probe=$([ "$NH_SD_CAPABLE" = 1 ] && echo smartdns-resolve || echo none)"
+    nh_uget quecmanager.net_health.enabled
+    [ "$NH_V" = "0" ] || nh_boot_reconcile
+fi
+
+NH_STOP=0
+NH_SLEEP_PID=""
+trap 'NH_STOP=1; [ -n "$NH_SLEEP_PID" ] && kill "$NH_SLEEP_PID" 2>/dev/null' TERM INT HUP
+
+while [ "$NH_STOP" = "0" ]; do
+    nh_tick
+    NH_TICKS_DONE=$((NH_TICKS_DONE + 1))
+    if [ "$NH_TICKS" -gt 0 ] && [ "$NH_TICKS_DONE" -ge "$NH_TICKS" ]; then
+        break
+    fi
+    [ "$NH_STOP" = "0" ] || break
+    sleep "$NH_TICK" &
+    NH_SLEEP_PID=$!
+    wait "$NH_SLEEP_PID" 2>/dev/null
+    NH_SLEEP_PID=""
+done
+exit 0
