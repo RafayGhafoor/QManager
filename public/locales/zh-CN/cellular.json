@@ -1007,6 +1007,10 @@
           "shortcode": "短号码",
           "alphanumeric": "发件人名称"
         }
+      },
+      "storage_full": {
+        "title": "调制解调器的短信存储已满",
+        "description": "释放空间之前无法接收新短信。路由器通常会自动把短信移到自己的存储中；如果此提示一直存在，请删除一些短信。"
       }
     },
     "forwarding": {

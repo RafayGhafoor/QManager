@@ -1007,6 +1007,10 @@
           "shortcode": "Numero breve",
           "alphanumeric": "Nome mittente"
         }
+      },
+      "storage_full": {
+        "title": "La memoria SMS del modem è piena",
+        "description": "I nuovi messaggi non possono essere ricevuti finché non si libera spazio. Di solito il router sposta i messaggi nella propria memoria in automatico; se l'avviso resta, elimina alcuni messaggi."
       }
     },
     "forwarding": {

@@ -1007,6 +1007,10 @@
           "shortcode": "Kode pendek",
           "alphanumeric": "Nama pengirim"
         }
+      },
+      "storage_full": {
+        "title": "Penyimpanan SMS di modem penuh",
+        "description": "Pesan baru tidak dapat diterima sampai ada ruang kosong. Router biasanya memindahkan pesan ke penyimpanannya sendiri secara otomatis; hapus beberapa pesan jika peringatan ini tetap muncul."
       }
     },
     "forwarding": {

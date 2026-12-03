@@ -8,6 +8,7 @@ import { toast } from "sonner";
 
 import { useMotionReduced } from "@/components/motion-preference";
 import { CellularPageHeader } from "@/components/cellular/page-header";
+import { Banner } from "@/components/ui/banner";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -462,6 +463,10 @@ export default function SmsCenterComponent() {
     }
   };
 
+  const storageFull =
+    (data?.storage.total ?? 0) > 0 &&
+    (data?.storage.used ?? 0) >= (data?.storage.total ?? 0);
+
   return (
     <div ref={mainRef} className="@container/main mx-auto flex flex-col gap-5 p-2">
       {/* ---- page header --------------------------------------------------- */}
@@ -526,6 +531,17 @@ export default function SmsCenterComponent() {
           </>
         }
       />
+
+      {/* A full modem store refuses every new message, and the network gives
+          up retrying within days, so this is page-level, not a settings chip.
+          Normally the router empties the store into its archive first. */}
+      {storageFull ? (
+        <Banner
+          role="degraded"
+          title={t("sms.center.storage_full.title")}
+          description={t("sms.center.storage_full.description")}
+        />
+      ) : null}
 
       {/* ---- THE CARD: one surface, two panes ------------------------------ */}
       <motion.div variants={staggerItem} initial="hidden" animate="visible">

@@ -1007,6 +1007,10 @@
           "shortcode": "Short code",
           "alphanumeric": "Sender name"
         }
+      },
+      "storage_full": {
+        "title": "SMS storage on the modem is full",
+        "description": "New messages can't be received until space is freed. The router normally moves messages to its own storage automatically; delete some messages if this stays."
       }
     },
     "forwarding": {

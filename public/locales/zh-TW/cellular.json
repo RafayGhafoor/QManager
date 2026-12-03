@@ -1007,6 +1007,10 @@
           "shortcode": "短號碼",
           "alphanumeric": "發件人名稱"
         }
+      },
+      "storage_full": {
+        "title": "數據機的簡訊儲存空間已滿",
+        "description": "釋放空間前無法接收新簡訊。路由器通常會自動將簡訊移到自己的儲存空間；若此提示持續出現，請刪除部分簡訊。"
       }
     },
     "forwarding": {

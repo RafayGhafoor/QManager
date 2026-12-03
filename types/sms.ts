@@ -50,8 +50,12 @@ export interface SmsSenderIdentityFields {
   addr_kind?: SmsAddrKind;
 }
 
-/** Which memory a message lives in. `SENT` is the browser-side sent log. */
-export type SmsStorageName = "ME" | "SM" | "SENT";
+/**
+ * Which memory a message lives in. `DISK` is the router's flash archive (the
+ * poller moves settled messages there so the modem store never fills; its
+ * `indexes` are archive ids), `SENT` the router's sent log.
+ */
+export type SmsStorageName = "ME" | "SM" | "DISK" | "SENT";
 
 /** A single (possibly merged multi-part) SMS message */
 export interface SmsMessage extends SmsSenderIdentityFields {
@@ -151,6 +155,8 @@ export interface SmsInboxResponse {
   messages: SmsMessage[];
   threads?: SmsThread[];
   storage: SmsStorage;
+  /** Messages kept on the router's flash, and how many it keeps. */
+  archive?: { count: number; keep: number };
   /** Null when the provider number could not be read this time. */
   smsc?: SmscConfig | null;
   unread_total?: number;
