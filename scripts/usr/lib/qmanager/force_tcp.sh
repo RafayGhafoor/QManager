@@ -15,9 +15,9 @@
 #   * a private chain QMANAGER_FORCE_TCP holding one REJECT rule (its counters
 #     are the "rejected" figures the page shows);
 #   * one FORWARD jump, inserted at position 1, scoped to the LAN bridge and
-#     UDP destination port 443. Position 1 is deliberate: an established QUIC
-#     flow would otherwise keep being accepted by fw3's RELATED,ESTABLISHED rule,
-#     so the switch would only take effect for new flows.
+#     UDP destination port 443. It must stay ABOVE fw3's RELATED,ESTABLISHED
+#     accept, or an established QUIC flow keeps being accepted and the switch only
+#     affects new flows; `sync` treats "below it" as drift and re-inserts.
 #   * a fw3 script include (firewall.qm_force_tcp) that re-runs `sync` on every
 #     firewall start/reload, which is also what makes it survive a reboot. It is
 #     added when the switch is turned on and deleted when it is turned off.
@@ -73,9 +73,23 @@ _force_tcp_jump() {
         -j "$FORCE_TCP_CHAIN"
 }
 
-# force_tcp_active — the jump is in place AND the chain holds its REJECT.
+# _force_tcp_ordered — the jump sits ABOVE fw3's RELATED,ESTABLISHED accept.
+# That, not "rule 1", is the invariant: other includes on this box insert their
+# own rules at the top after ours (measured: `-i br-lan -o ipsec0 -j ACCEPT`
+# landed above it on a firewall reload), which is harmless as long as an
+# established QUIC flow cannot reach the accept first.
+_force_tcp_ordered() {
+    $FORCE_TCP_IPT -S FORWARD 2>/dev/null | awk -v c="-j $FORCE_TCP_CHAIN" '
+        index($0, c) && !j { j = NR }
+        /RELATED,ESTABLISHED/ && !e { e = NR }
+        END { exit !(j && (!e || j < e)) }'
+}
+
+# force_tcp_active — the jump is in place above the ESTABLISHED accept AND the
+# chain holds its REJECT.
 force_tcp_active() {
     _force_tcp_jump -C >/dev/null 2>&1 || return 1
+    _force_tcp_ordered || return 1
     $FORCE_TCP_IPT -C "$FORCE_TCP_CHAIN" -j REJECT --reject-with icmp-port-unreachable \
         >/dev/null 2>&1
 }

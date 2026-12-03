@@ -98,9 +98,10 @@ over TCP immediately (a DROP would make them wait out their own QUIC timeout).
 
 Invariants:
 - IPv4 filter table only: chain `QMANAGER_FORCE_TCP` (one REJECT; its counters are
-  the "refused" figure) and exactly one `FORWARD` jump **at position 1**, scoped to
-  the LAN bridge (`-i br-lan -p udp --dport 443`). Position 1 so established QUIC
-  flows are cut too, not only new ones.
+  the "refused" figure) and exactly one `FORWARD` jump, inserted at position 1 and
+  required to stay **above fw3's RELATED,ESTABLISHED accept** so established QUIC
+  flows are cut too. Other includes may insert above it after a reload (measured:
+  an `ipsec0` accept); `force_tcp_active` checks the order and `sync` repairs it.
 - Persistence is the fw3 script include `firewall.qm_force_tcp`
   (`/usr/lib/qmanager/force_tcp.fwinclude`, `reload=1`), which runs
   `qmanager_force_tcp sync` on every firewall start/reload (and so at boot). It
