@@ -1,6 +1,6 @@
 # 🚀 QManager BETA v0.1.36-suncomm8
 
-This release rebuilds the dashboard around what actually limits your connection, and adds a Live RF page for antenna and cell tuning. Live download and upload speed is back, Data Used counts again and keeps daily totals, and the speed test is more reliable and keeps a history. The dashboard can be rearranged, shows trends at a glance, and reads better on a phone.
+This release rebuilds the dashboard around what actually limits your connection, and adds a Live RF page for antenna and cell tuning. Live download and upload speed is back, Data Used counts again and keeps daily totals, and the speed test is more reliable and keeps a history. The dashboard can be rearranged, shows trends at a glance, switches SIMs, and reads better on a phone. Video streams are steadier with an optional Force TCP switch and a self-healing DNS path.
 
 ## ✨ New Features
 
@@ -11,6 +11,11 @@ This release rebuilds the dashboard around what actually limits your connection,
 - **Speed test history and schedule.** Every test is saved with the signal at the time. A History view charts past results, and tests can run on a schedule (off by default).
 - **Service status.** A strip shows whether the router's extra services are running, such as the DNS resolver, Video Optimizer, the data call and any proxy tunnel.
 - **Restart and storage notices.** The dashboard shows the last restart and its cause, warns when there is not enough free space for an update, and shows when a cell lock is active.
+- **Switch SIM from the dashboard.** A button under the SIM orb switches to the other slot, naming its operator once it has been seen, with a confirmation because the connection drops for about a minute.
+- **Combined speed per carrier.** LTE resource-block share is reported next to 5G, and the speed estimate is now shown per carrier and combined, on the dashboard and on the Live RF page.
+- **5G MIMO in NSA.** Radio Information and Antenna Statistics now show the 5G MIMO leg on 5G NSA, and 5G antenna ports that go quiet between transfers show their last reading instead of disappearing.
+- **Force TCP for video.** A switch on the Traffic Engine page blocks QUIC from your LAN, so video falls back to TCP where Video Optimizer can handle it.
+- **Network health watchdog.** On by default (it can be turned off), it checks the DNS resolver, the Video Optimizer redirect and Force TCP every minute and repairs them within strict limits, falling back to the carrier's DNS only while the resolver is down.
 - **Customize the dashboard.** Hide and reorder cards; the choice is remembered in this browser.
 - **Trends.** Small arrows beside signal and latency show whether the last 15 minutes are better or worse than the 45 minutes before.
 - **Time zone fix.** If the router's clock uses a different time zone than your browser, the dashboard offers to switch it in one click.
@@ -20,6 +25,9 @@ This release rebuilds the dashboard around what actually limits your connection,
 - **Data Used counts again.** On modems without the hardware counter the total stayed at zero; it now counts the connection's own interface.
 - **More reliable speed test.** A slow start is no longer reported as a failure, a stuck test is stopped after a time limit, and a finished test can no longer appear to still be running.
 - **Updates refuse to run out of space.** An update now checks free flash first and explains when there is not enough.
+- **Status catches up after a SIM switch.** The dashboard no longer shows a SIM error and no operator for minutes after switching; it re-reads until the new SIM is ready.
+- **Tailscale Tiny connects on more routers.** Connect now works on firmware whose download tool cannot reach Tailscale's local socket.
+- **More resilient DNS.** The resolver now returns every address for a name, with the carrier's servers as a fallback. New installs get this tuning; an existing custom DNS tuning file is kept as it is.
 - **One quality scale.** Dashboard meters and the history charts now use the same good, fair and poor limits.
 - **Better on phones.** The dashboard leads with the main numbers and folds details behind "More".
 - **More languages covered.** All new text is available in English, Simplified Chinese, Traditional Chinese, Italian and Indonesian.
