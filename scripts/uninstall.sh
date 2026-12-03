@@ -288,6 +288,24 @@ remove_services() {
         info "Removed /etc/init.d/smartdns-qm"
     fi
 
+    # net-health watchdog: same naming rule. A DNS failover it holds is an
+    # UNCOMMITTED uci delta; drop it so the smartdns unwire below starts from
+    # the operator's committed list.
+    if [ -f "$INITD_DIR/net-health" ]; then
+        "$INITD_DIR/net-health" stop 2>/dev/null || true
+        "$INITD_DIR/net-health" disable 2>/dev/null || true
+        rm -f "$INITD_DIR/net-health"
+        for _link in /etc/rc.d/*net-health; do
+            [ -e "$_link" ] && rm -f "$_link"
+        done
+        info "Removed /etc/init.d/net-health"
+    fi
+    if [ -f /usrdata/qmanager/net_health/failover.marker ]; then
+        uci -q revert "dhcp.$(sed -n 's/^section=\([^ ]*\) .*/\1/p' /usrdata/qmanager/net_health/failover.marker).server" 2>/dev/null || true
+    fi
+    rm -f /usr/bin/net_health /var/run/qmanager/net_health.json 2>/dev/null || true
+    rm -rf /usrdata/qmanager/net_health 2>/dev/null || true
+
     # hotplug.d entry shipped by QManager (change 55)
     rm -f /etc/hotplug.d/iface/99-smartdns-carrier 2>/dev/null || true
     # hotplug.d ntp entry (history-v3: clock-trusted marker for the recorders)

@@ -10,7 +10,7 @@
 # Everything is read from procfs and one `ubus call service list` per procd
 # service: no netstat/ss, no jq, no per-process forks. A full run is two awk
 # scans of /proc/net/{tcp,tcp6,udp,udp6}, one awk scan of /proc/*/cmdline, one
-# awk over /proc/net/route, two ubus calls and four `uci -q get`.
+# awk over /proc/net/route, two ubus calls and five `uci -q get`.
 #
 # States: ok | down | off | unknown
 #   ok       the service runs AND its listener / connection is observed
@@ -24,6 +24,7 @@
 # Overridable for tests (default in brackets):
 #   QM_INITD [/etc/init.d]  QM_TPWS_BIN [/usr/bin/tpws]  QM_PROC [/proc]
 #   QM_NANOPROXY_PORT [18080]  QM_TPWS_PORT [12443]  QM_SMARTDNS_PORT [5353]
+#   QM_NET_HEALTH_JSON [/var/run/qmanager/net_health.json]
 #   `ubus` and `uci` are looked up on PATH.
 #
 # Output: svh_json prints {"success":true,"services":[{"id":..,"state":..,"detail":..}]}
@@ -187,6 +188,34 @@ svh_default_iface() {
         END { exit (f ? 0 : 1) }' "$r" 2>/dev/null
 }
 
+# svh_nh_state -> SVH_NH_STATE (ok|down|unknown) and SVH_NH_DETAIL from
+# net_health's one-line state JSON; freshness is its "mono" against
+# /proc/uptime (both seconds since boot), so no date/stat fork is needed.
+svh_nh_state() {
+    local line
+    local up
+    local m
+    SVH_NH_STATE=down
+    SVH_NH_DETAIL=""
+    line=""
+    up=""
+    read -r line 2>/dev/null < "${QM_NET_HEALTH_JSON:-/var/run/qmanager/net_health.json}"
+    read -r up m 2>/dev/null < "${QM_PROC:-/proc}/uptime"
+    up="${up%%.*}"
+    case "$up" in ''|*[!0-9]*) SVH_NH_STATE=unknown; return 0 ;; esac
+    m="${line#*\"mono\":}"
+    [ "$m" = "$line" ] && return 0
+    m="${m%%[,\}]*}"
+    case "$m" in ''|*[!0-9]*) return 0 ;; esac
+    [ $((up - m)) -lt 180 ] || return 0
+    SVH_NH_STATE=ok
+    case "$line" in
+        *'"failover":1'*) SVH_NH_DETAIL=failover ;;
+        *'"dry_run":1'*) SVH_NH_DETAIL=dry_run ;;
+    esac
+    return 0
+}
+
 # _svh_add ID STATE DETAIL -> appends one entry to SVH_ITEMS
 _svh_add() {
     local d
@@ -301,6 +330,22 @@ svh_json() {
             state=down
         fi
         _svh_add video_optimizer "$state" "tpws"
+    fi
+
+    # --- net-health watchdog: its state file must be fresh (< 180 s, it ticks
+    # every 60 s). Read with the shell, no fork. detail: failover | dry_run | "". ---
+    if [ -e "$initd/net-health" ]; then
+        v=$(uci -q get quecmanager.net_health.enabled 2>/dev/null)
+        state=down
+        detail=""
+        if [ "$v" = "0" ]; then
+            state=off
+        else
+            svh_nh_state
+            state="$SVH_NH_STATE"
+            detail="$SVH_NH_DETAIL"
+        fi
+        _svh_add net_health "$state" "$detail"
     fi
 
     # --- data call: quectel-CM present and a default route ---

@@ -1083,6 +1083,12 @@ stop_services() {
     touch "$WATCHCAT_LOCK" 2>/dev/null || true
     info "Watchcat locked for install window"
 
+    # net-health (not qmanager*, so the loop below cannot see it) heals DNS and
+    # restarts services: it must not act while this install stops them.
+    if [ -x "$INITD_DIR/net-health" ]; then
+        "$INITD_DIR/net-health" stop 2>>"$LOG_FILE" || true
+    fi
+
     # Step 2: Stop watchcat FIRST via init.d so procd marks it stopped and
     # won't respawn it mid-install. Critical on upgrade paths where the
     # currently-running watchcat may be an older version that doesn't honour
@@ -1590,6 +1596,13 @@ enable_services() {
             info "Skipped $name (UCI-gated, enable manually if needed)"
         fi
     done
+
+    # net-health watchdog: NOT qmanager* (AGENTS hard rule 4), so the glob above
+    # misses it. Always enabled; its opt-out is quecmanager.net_health.enabled.
+    if [ -x "$INITD_DIR/net-health" ]; then
+        "$INITD_DIR/net-health" enable >>"$LOG_FILE" 2>&1 || warn "Failed to enable net-health"
+        info "Enabled net-health"
+    fi
 }
 
 start_services() {
@@ -1618,6 +1631,13 @@ start_services() {
     fi
 
     restore_running_services
+
+    # Last, so its first tick sees the services above already running.
+    if [ -x "$INITD_DIR/net-health" ] && [ "$DO_ENABLE" != "0" ]; then
+        "$INITD_DIR/net-health" restart >>"$LOG_FILE" 2>&1 \
+            || warn "Failed to start net-health"
+        info "Started net-health"
+    fi
 }
 
 # Restart every service snapshot_running_services saw running (B5.27). Each

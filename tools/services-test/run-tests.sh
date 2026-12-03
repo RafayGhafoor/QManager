@@ -238,6 +238,29 @@ J=$(svc); eq "VO enabled, no listener -> down" "$(state "$J" video_optimizer)" d
 reset_world; echo 'quecmanager.video_optimizer.enabled=1' > "$T/fx/uci.txt"
 J=$(svc); eq "VO enabled, engine unset -> ok via listener" "$(state "$J" video_optimizer)" ok
 
+# net-health watchdog (listed only when its init script exists)
+nh() {  # nh <state json or ''> -> svh_json with net-health installed, uptime 5000
+    touch "$T/initd/net-health"; echo "5000.11 900.00" > "$P/uptime"
+    if [ -n "$1" ]; then printf '%s\n' "$1" > "$T/nh.json"; else rm -f "$T/nh.json"; fi
+    ( QM_NET_HEALTH_JSON="$T/nh.json"; export QM_NET_HEALTH_JSON; svc )
+}
+reset_world; J=$(svc)
+eq "no net-health init -> not listed" "$(state "$J" net_health)" ""
+reset_world; J=$(nh '{"ts":1,"mono":4950,"enabled":1,"dry_run":0,"failover":0}')
+eq "net-health fresh -> ok" "$(state "$J" net_health)" ok
+eq "net-health fresh detail empty" "$(detail "$J" net_health)" ""
+reset_world; J=$(nh '{"ts":1,"mono":4950,"enabled":1,"dry_run":0,"phase":"failover","failover":1}')
+eq "net-health failover -> ok + detail" "$(state "$J" net_health)/$(detail "$J" net_health)" ok/failover
+reset_world; J=$(nh '{"ts":1,"mono":4950,"enabled":1,"dry_run":1,"failover":0}')
+eq "net-health dry run detail" "$(detail "$J" net_health)" dry_run
+reset_world; J=$(nh '{"ts":1,"mono":4700,"enabled":1,"dry_run":0,"failover":0}')
+eq "net-health stale (300 s) -> down" "$(state "$J" net_health)" down
+reset_world; J=$(nh '')
+eq "net-health no state file -> down" "$(state "$J" net_health)" down
+reset_world; echo 'quecmanager.net_health.enabled=0' >> "$T/fx/uci.txt"; J=$(nh '')
+eq "net-health disabled -> off" "$(state "$J" net_health)" off
+valid "svc with net-health" "$J"
+
 # data call
 reset_world; printf 'sh\0-c\0grep quectel-CM\0' > "$P/100/cmdline"
 J=$(svc); eq "only a mention of quectel-CM -> down" "$(state "$J" data_call)" down
