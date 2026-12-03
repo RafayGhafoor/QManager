@@ -1,0 +1,37 @@
+#!/bin/sh
+# =============================================================================
+# qmanager_sms_archive — move received SMS from the modem to flash
+# =============================================================================
+# Usage: qmanager_sms_archive sync     move settled messages, trim to the keep
+#        qmanager_sms_archive status   {"count":N,"keep":N,"file":"..."}
+#
+# Started in the background by the poller every SMS_ARCHIVE_EVERY seconds and
+# once at boot by qmanager_sms_storage, so the modem store never fills (a full
+# store makes the modem refuse new messages). The work and its invariants live
+# in /usr/lib/qmanager/sms_archive.sh. Does NOT reboot or call CFUN; qsms takes
+# the modem lock itself, so nothing here touches /var/lock/qmanager.lock.
+# =============================================================================
+
+. /usr/lib/qmanager/sms_archive.sh
+
+case "$1" in
+    sync)
+        msg=$(sms_archive_sync)
+        rc=$?
+        # Quiet when there was nothing to do; one syslog line otherwise.
+        case "$rc:$msg" in
+            "0:sync: moved 0 "*|3:*) ;;
+            *) logger -t qmanager_sms_archive "$msg" ;;
+        esac
+        printf '%s\n' "$msg"
+        exit "$rc"
+        ;;
+    status)
+        printf '{"count":%s,"keep":%s,"file":"%s"}\n' \
+            "$(sms_archive_read | jq 'length')" "$(sms_archive_keep)" "$SMS_ARCHIVE_FILE"
+        ;;
+    *)
+        echo "usage: qmanager_sms_archive sync|status" >&2
+        exit 64
+        ;;
+esac

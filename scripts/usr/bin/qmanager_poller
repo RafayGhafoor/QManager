@@ -506,6 +506,21 @@ else
     nt_tick() { :; }
 fi
 
+# SMS archive trigger: every SMS_ARCHIVE_EVERY s, start qmanager_sms_archive in
+# the background (double fork, so the poller never waits on the modem listing).
+# It moves settled messages from the modem to flash so the modem store, whose
+# being full makes the modem refuse every new SMS, never fills. One integer
+# compare per cycle; the archiver's own flock skips an overlapping run.
+SMS_ARCHIVE_EVERY=600
+SMS_ARCHIVE_BIN="/usr/bin/qmanager_sms_archive"
+_SA_LAST=0
+sms_archive_tick() {
+    [ $((_NOW - _SA_LAST)) -ge "$SMS_ARCHIVE_EVERY" ] || return 0
+    _SA_LAST="$_NOW"
+    [ -x "$SMS_ARCHIVE_BIN" ] || return 0
+    ( "$SMS_ARCHIVE_BIN" sync </dev/null >/dev/null 2>&1 & )
+}
+
 # Persistent Data Used counter (optional — non-fatal if missing). Off the hot
 # path: a flag test per cycle, a sysfs sample every 15 cycles, a flash write
 # every 5 min. Needs safe_tmp.sh (above) for the durable write.
@@ -4234,6 +4249,7 @@ poll_cycle() {
     # the scan / SIM-switch early return never records a stale sample.
     append_cell_history
     du_tick
+    sms_archive_tick
     # QMI gap-fill: an overlay around this write only (never the scan /
     # SIM-switch early return above), restored right after, so every AT
     # consumer keeps seeing AT samples.

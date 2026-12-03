@@ -805,6 +805,11 @@ remove_config() {
         rm -f /usrdata/qmanager/sms_sent.json
         info "Removed SMS sent log"
     fi
+    # SMS archive (received messages moved off the modem by qmanager_sms_archive).
+    if [ -f /usrdata/qmanager/sms_archive.json ]; then
+        rm -f /usrdata/qmanager/sms_archive.json
+        info "Removed SMS archive"
+    fi
     # Speed test archive (written by qmanager_speedtest_run on every completed test).
     if [ -f /usrdata/qmanager/speedtest_history.jsonl ] || [ -f /usrdata/qmanager/speedtest_last_scheduled ]; then
         rm -f /usrdata/qmanager/speedtest_history.jsonl /usrdata/qmanager/speedtest_history.jsonl.* /usrdata/qmanager/speedtest_last_scheduled

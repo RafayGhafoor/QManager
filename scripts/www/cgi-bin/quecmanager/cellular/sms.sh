@@ -10,8 +10,10 @@
 # GET ?action=smsc  {success, smsc:{addr,status,time}} | modem_busy |
 #                   smsc_read_failed
 #
-# Messages are the received ones on the modem (ME + SM, multi-part merged)
-# plus QManager's own sent log (sms_sent.sh, storage "SENT"). Read state is
+# Messages are the received ones on the modem (ME + SM, multi-part merged),
+# the ones already moved to flash (sms_archive.sh, storage "DISK"; the poller
+# moves every settled message there so the modem store never fills) and
+# QManager's own sent log (sms_sent.sh, storage "SENT"). Read state is
 # client-side: AT+CMGL=4 marks everything read on every list, so the backend
 # never reports unread.
 #
@@ -35,11 +37,11 @@
 #
 # POST body: { "action": ..., ... }
 #   send       {phone, message}            also logged as sent (or failed)
-#   delete     {indexes:[..], storage:"ME"|"SM"}
+#   delete     {indexes:[..], storage:"ME"|"SM"|"DISK"}  (DISK: archive ids)
 #   delete     {storage:"SENT", identities:["S<seq>:<time>", ..]}
-#   delete     {addr, index:"ALL"}         every modem message from addr +
-#                                          the sent records to addr
-#   delete_all {}                          ME + SM + the sent log
+#   delete     {addr, index:"ALL"}         every modem + archived message from
+#                                          addr + the sent records to addr
+#   delete_all {}                          ME + SM + the archive + the sent log
 #   set_smsc   {addr}                      AT+CSCA write, read back
 #
 # Endpoint: GET/POST /cgi-bin/quecmanager/cellular/sms.sh
@@ -60,6 +62,16 @@ else
     sms_sent_delete_identities() { return 1; }
     sms_sent_delete_addr() { return 1; }
     sms_sent_clear() { return 0; }
+fi
+
+if [ -f /usr/lib/qmanager/sms_archive.sh ]; then
+    . /usr/lib/qmanager/sms_archive.sh
+else
+    sms_archive_read() { printf '[]\n'; }
+    sms_archive_keep() { printf '0'; }
+    sms_archive_delete_ids() { return 1; }
+    sms_archive_delete_sender() { return 0; }
+    sms_archive_clear() { return 0; }
 fi
 
 # --- qsms wrapper ------------------------------------------------------------
@@ -166,7 +178,11 @@ _sms_smsc_json() {
 
 # --- Message model -------------------------------------------------------------
 # jq program run over a slurped stream: .[0] raw qsms messages, .[1] the sent
-# log, .[2] the smsc object or null. Defines $all (merged, newest-first).
+# log, .[2] the smsc object or null, .[3] the archive. Defines $all (merged,
+# newest-first). An archived message enters as a single-part raw message with
+# storage "DISK" and index = its archive id; a modem copy of an archived
+# message (a sync that died between the archive write and the modem delete)
+# is hidden.
 # $off = device UTC offset seconds.
 SMS_JQ_MODEL='
 def tsort: .[6:8] + .[0:2] + .[3:5] + .[8:];
@@ -184,7 +200,8 @@ def who: ((.addr // "") | kind) as $k
   | . + {display_name: .addr, addr_kind: $k,
          display_source: (if $k == "alphanumeric" then "network" else "raw" end)};
 
-(.[0]) as $raw | (.[1]) as $sent |
+((.[3] // []) | map({index: .id, storage: "DISK", sender, content, timestamp})) as $disk |
+((.[0]) + $disk) as $raw | (.[1]) as $sent |
 (
   ([$raw[] | select(has("reference") | not) |
      {indexes: [.index], sender, content, timestamp, storage}]
@@ -204,6 +221,9 @@ def who: ((.addr // "") | kind) as $k
          timestamp: .[0].timestamp,
          storage: .[0].storage
      }])
+  | ([.[] | select(.storage == "DISK") | (.sender + "|" + .timestamp + "|" + .content)]
+     | map({(.): true}) | add // {}) as $archived
+  | [.[] | select(.storage == "DISK" or ($archived[.sender + "|" + .timestamp + "|" + .content] | not))]
   | map((.timestamp | epoch) as $t
         | . + {addr: (.sender // ""), index: .indexes[0], time: $t,
                direction: "inbound", type: 1, status: "success", result: 1,
@@ -231,6 +251,7 @@ _sms_model_input() {
     printf '%s\n' "$raw_msgs"
     sms_sent_read
     printf '%s\n' "$1"
+    sms_archive_read
 }
 
 # _sms_read_raw — fill raw_msgs from qsms list all. On failure, writes the
@@ -330,8 +351,12 @@ if [ "$REQUEST_METHOD" = "GET" ]; then
         smsc_json=$(_sms_smsc_json "$SMSC_ADDR")
     fi
 
+    archive_keep=$(sms_archive_keep)
+    case "$archive_keep" in ''|*[!0-9]*) archive_keep=0 ;; esac
+
     reply=$(_sms_model_input "$smsc_json" | jq -s --argjson off "$off" \
         --argjson used "$storage_used" --argjson total "$storage_total" \
+        --argjson keep "$archive_keep" \
         "$SMS_JQ_MODEL"'
         | (.[2]) as $smsc
         | {
@@ -347,6 +372,7 @@ if [ "$REQUEST_METHOD" = "GET" ]; then
                 direction: $l.direction, type: $l.type, status: $l.status
               }) | sort_by(.timestampSec) | reverse),
             storage: {used: $used, total: $total},
+            archive: {count: (.[3] // [] | length), keep: $keep},
             smsc: $smsc,
             unread_total: 0
           }' 2>/dev/null)
@@ -485,6 +511,11 @@ if [ "$REQUEST_METHOD" = "POST" ]; then
             set +f
             IFS="$_sms_ifs"
 
+            if ! sms_archive_delete_sender "$DEL_ADDR"; then
+                qlog_error "Could not drop archived SMS from $DEL_ADDR"
+                fail_count=$((fail_count + 1))
+            fi
+
             if ! sms_sent_delete_addr "$DEL_ADDR"; then
                 qlog_error "Could not drop sent SMS records for $DEL_ADDR"
                 fail_count=$((fail_count + 1))
@@ -506,6 +537,23 @@ if [ "$REQUEST_METHOD" = "POST" ]; then
 
         if [ -z "$INDEXES_JSON" ] || [ "$INDEXES_JSON" = "null" ]; then
             cgi_error "missing_indexes" "indexes array is required"
+            exit 0
+        fi
+
+        # --- archived messages (flash), by archive id ---------------------------
+        if [ "$STORAGE" = "DISK" ]; then
+            DISK_IDS=$(printf '%s' "$INDEXES_JSON" | jq -r 'if type == "array" and length > 0 and all(.[]; type == "number" and . >= 0 and floor == .) then (map(tostring) | join(",")) else empty end' 2>/dev/null)
+            if [ -z "$DISK_IDS" ]; then
+                cgi_error "missing_indexes" "indexes array is required"
+                exit 0
+            fi
+            if sms_archive_delete_ids "$DISK_IDS"; then
+                qlog_info "Deleted archived SMS: $DISK_IDS"
+                cgi_success
+            else
+                qlog_error "Could not update the SMS archive"
+                cgi_error "partial_failure" "archived messages could not be deleted"
+            fi
             exit 0
         fi
 
@@ -574,7 +622,7 @@ if [ "$REQUEST_METHOD" = "POST" ]; then
     # --- action: delete_all --------------------------------------------------
     # qsms clears every index the store reports (not just 0..49).
     if [ "$ACTION" = "delete_all" ]; then
-        qlog_info "Deleting all SMS messages (ME + SM + sent log)"
+        qlog_info "Deleting all SMS messages (ME + SM + archive + sent log)"
 
         me_result=$(_sms_q delete ME all)
         me_rc=$?
@@ -582,6 +630,7 @@ if [ "$REQUEST_METHOD" = "POST" ]; then
         sm_rc=$?
         sent_detail="ok"
         sms_sent_clear || sent_detail="could not clear the sent log"
+        sms_archive_clear || sent_detail="could not clear the archive"
 
         if [ $me_rc -ne 0 ] || [ $sm_rc -ne 0 ] || [ "$sent_detail" != "ok" ]; then
             me_detail="ok"
@@ -597,7 +646,7 @@ if [ "$REQUEST_METHOD" = "POST" ]; then
             exit 0
         fi
 
-        qlog_info "All SMS messages deleted (ME + SM + sent log)"
+        qlog_info "All SMS messages deleted (ME + SM + archive + sent log)"
         cgi_success
         exit 0
     fi

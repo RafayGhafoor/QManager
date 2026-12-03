@@ -17,6 +17,8 @@
 #      chosen but the SIM store is unusable (no SIM), use ME for this boot
 #      without changing the saved choice.
 #   3. Log result. Exit 0 on success, 1 on failure. No respawn.
+#   4. On success, move settled messages to the flash archive once
+#      (qmanager_sms_archive sync; the poller repeats it every 10 min).
 #
 # qsms and qcmd both go through qmanager_atd, which takes
 # /var/lock/qmanager.lock itself: never wrap them in flock on that lock.
@@ -65,6 +67,8 @@ apply_rc=$?
 
 if [ "$apply_rc" -eq 0 ] && printf '%s\n' "$apply_out" | tr -d '\r' | grep -q '^OK'; then
     logger -t qmanager_sms_storage "CPMS routing set to $mem (incoming SMS storage)"
+    # Free the store now rather than at the poller's first archive tick.
+    [ -x /usr/bin/qmanager_sms_archive ] && /usr/bin/qmanager_sms_archive sync >/dev/null 2>&1
     exit 0
 fi
 
