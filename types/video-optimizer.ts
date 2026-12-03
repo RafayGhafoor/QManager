@@ -6,6 +6,18 @@
  */
 export type DpiEngine = "nfqws" | "tpws";
 
+/** "Force TCP for video": LAN QUIC (UDP/443) is rejected so clients use TCP. */
+export interface ForceTcpState {
+  /** The backend ships the switch. */
+  available: boolean;
+  /** The saved switch. */
+  enabled: boolean;
+  /** The rule is in the firewall right now. */
+  active: boolean;
+  rejected_packets: number;
+  rejected_bytes: number;
+}
+
 export interface VideoOptimizerSettings {
   enabled: boolean;
   other_enabled: boolean;
@@ -21,6 +33,7 @@ export interface VideoOptimizerSettings {
   nfqws_installed: boolean;
   tpws_installed: boolean;
   kernel_module_loaded: boolean;
+  force_tcp: ForceTcpState;
 }
 
 export interface VideoOptimizerResponse {
@@ -37,6 +50,7 @@ export interface VideoOptimizerResponse {
   nfqws_installed: boolean;
   tpws_installed: boolean;
   kernel_module_loaded: boolean;
+  force_tcp: ForceTcpState;
 }
 
 export interface VerifyResult {

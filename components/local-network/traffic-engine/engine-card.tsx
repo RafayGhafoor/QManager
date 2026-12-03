@@ -31,8 +31,9 @@ import type { UseTtlSettingsReturn } from "@/hooks/use-ttl-settings";
 import { resolveErrorMessage } from "@/lib/i18n/resolve-error";
 import { cn } from "@/lib/utils";
 import type { MutationResult } from "@/types/mutation-result";
-import type { DpiEngine } from "@/types/video-optimizer";
+import type { DpiEngine, ForceTcpState } from "@/types/video-optimizer";
 import { BypassHotspotRow } from "./bypass-hotspot-row";
+import { ForceTcpRow } from "./force-tcp-row";
 import { BackButton, ViewBody, ViewHeader } from "./card-view";
 import { DrillRow, MetricRow } from "./metric-row";
 import { PacketChart } from "./packet-chart";
@@ -88,6 +89,9 @@ interface EngineCardProps {
   packets: number;
   history: readonly (number | null)[];
   ttl: UseTtlSettingsReturn;
+  forceTcp: ForceTcpState | null;
+  forceTcpSaving: boolean;
+  onForceTcpChange: (enabled: boolean) => Promise<MutationResult>;
   isUninstalling: boolean;
   onUninstall: () => Promise<MutationResult>;
   onUninstalled: () => void;
@@ -110,6 +114,9 @@ export function EngineCard({
   packets,
   history,
   ttl,
+  forceTcp,
+  forceTcpSaving,
+  onForceTcpChange,
   isUninstalling,
   onUninstall,
   onUninstalled,
@@ -274,6 +281,7 @@ export function EngineCard({
                 <p className={MODE_REASON}>{t("traffic_engine.mode_reason_kernel")}</p>
               ) : null}
               <BypassHotspotRow ttl={ttl} />
+              <ForceTcpRow state={forceTcp} saving={forceTcpSaving} onChange={onForceTcpChange} />
               <div className={cn(ROWS, ENGINE_ROWS)}>
                 <MetricRow label={t("traffic_engine.tile_uptime")} value={running ? uptime : dash} quiet={!running} />
                 <MetricRow

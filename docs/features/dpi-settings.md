@@ -88,3 +88,29 @@ Frontend only; no CGI contract changed. Class constants live in `components/loca
 ### Hook result contract
 
 `use-video-optimizer.ts`, `use-traffic-masquerade.ts` and `use-cdn-hostlist.ts` mutations (save, uninstall, hostlist save, restore defaults) return `MutationResult` (`types/mutation-result.ts`, `{ success, error }`). Handlers fire one `toast.success` or `toast.error` at the terminal moment and take the failure reason from the returned `error`, never from hook `error` state read after an `await` (Toast-Confirms Rule, [`docs/reference/toast-confirmation.md`](../reference/toast-confirmation.md)). Install and verify keep their polled `installResult` / `verifyResult` state.
+
+## Force TCP for video (QUIC reject)
+
+A switch on the Engine card, independent of the mode control (works with the engine
+off). `quecmanager.video_optimizer.force_tcp=1` (unset = off) rejects forwarded LAN
+UDP/443 with ICMP port-unreachable so browsers and video apps fall back to HTTP/2
+over TCP immediately (a DROP would make them wait out their own QUIC timeout).
+
+Invariants:
+- IPv4 filter table only: chain `QMANAGER_FORCE_TCP` (one REJECT; its counters are
+  the "refused" figure) and exactly one `FORWARD` jump, inserted at position 1 and
+  required to stay **above fw3's RELATED,ESTABLISHED accept** so established QUIC
+  flows are cut too. Other includes may insert above it after a reload (measured:
+  an `ipsec0` accept); `force_tcp_active` checks the order and `sync` repairs it.
+- Persistence is the fw3 script include `firewall.qm_force_tcp`
+  (`/usr/lib/qmanager/force_tcp.fwinclude`, `reload=1`), which runs
+  `qmanager_force_tcp sync` on every firewall start/reload (and so at boot). It
+  exists only while the switch is on; the CLI adds/deletes it through uci and never
+  reloads the firewall itself.
+- `qmanager_force_tcp status|sync|on|off` (lib `force_tcp.sh`). `status` prints one
+  line `enabled=0|1 active=0|1 packets=N bytes=N` and `sync` is idempotent: that is
+  the contract the `net-health` watchdog relies on to repair drift.
+- No IPv6 twin: the unit this was built for has no IPv6 default route.
+- CGI: `video_optimizer.sh` GET carries `force_tcp {available, enabled, active,
+  rejected_packets, rejected_bytes}`; POST `{action:"force_tcp", enabled}`.
+- Uninstall removes the jump, the chain and the include.

@@ -6,6 +6,7 @@ import { authFetch } from "@/lib/auth-fetch";
 import { resolveErrorMessage } from "@/lib/i18n/resolve-error";
 import type {
   DpiEngine,
+  ForceTcpState,
   VideoOptimizerResponse,
   VideoOptimizerSettings,
   VerifyResult,
@@ -16,6 +17,14 @@ import type { MutationResult } from "@/types/mutation-result";
 const API_URL = "/cgi-bin/quecmanager/network/video_optimizer.sh";
 
 const SUCCEEDED: MutationResult = { ok: true, code: null, error: null };
+
+const FORCE_TCP_ABSENT: ForceTcpState = {
+  available: false,
+  enabled: false,
+  active: false,
+  rejected_packets: 0,
+  rejected_bytes: 0,
+};
 
 export function useVideoOptimizer() {
   const { t } = useTranslation("errors");
@@ -77,6 +86,7 @@ export function useVideoOptimizer() {
         nfqws_installed: data.nfqws_installed,
         tpws_installed: data.tpws_installed,
         kernel_module_loaded: data.kernel_module_loaded,
+        force_tcp: data.force_tcp ?? FORCE_TCP_ABSENT,
       });
     } catch {
       if (!mountedRef.current) return;
@@ -139,6 +149,33 @@ export function useVideoOptimizer() {
       }
     },
     [fetchSettings, t]
+  );
+
+  const [isSavingForceTcp, setIsSavingForceTcp] = useState(false);
+
+  const setForceTcp = useCallback(
+    async (enabled: boolean): Promise<MutationResult> => {
+      setIsSavingForceTcp(true);
+      try {
+        const response = await authFetch(API_URL, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ action: "force_tcp", enabled }),
+        });
+        if (!response.ok) throw new Error(`HTTP ${response.status}`);
+        const data = await response.json();
+        if (!data.success) {
+          return { ok: false, code: data.error ?? null, error: data.detail ?? null };
+        }
+        await fetchSettings(true);
+        return SUCCEEDED;
+      } catch {
+        return { ok: false, code: null, error: null };
+      } finally {
+        if (mountedRef.current) setIsSavingForceTcp(false);
+      }
+    },
+    [fetchSettings],
   );
 
   const stopVerifyPolling = useCallback(() => {
@@ -307,6 +344,8 @@ export function useVideoOptimizer() {
     isUninstalling,
     error,
     saveSettings,
+    isSavingForceTcp,
+    setForceTcp,
     verifyResult,
     runVerification,
     installResult,

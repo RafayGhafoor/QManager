@@ -1,6 +1,7 @@
 #!/bin/sh
 . /usr/lib/qmanager/cgi_base.sh
 . /usr/lib/qmanager/dpi_helper.sh
+[ -f /usr/lib/qmanager/force_tcp.sh ] && . /usr/lib/qmanager/force_tcp.sh
 [ -f /usr/lib/qmanager/safe_tmp.sh ] && . /usr/lib/qmanager/safe_tmp.sh
 
 qlog_init "cgi_video_optimizer"
@@ -248,6 +249,17 @@ GET)
     dpi_check_tpws_binary && tpws_ok="true" || tpws_ok="false"
     dpi_check_kmod && kmod_ok="true" || kmod_ok="false"
 
+    # Force TCP for video (QUIC reject) — independent of the mode switch.
+    ft_avail="false"; ft_enabled="false"; ft_active="false"; ft_packets=0; ft_bytes=0
+    if command -v force_tcp_enabled >/dev/null 2>&1; then
+        ft_avail="true"
+        force_tcp_enabled && ft_enabled="true"
+        force_tcp_active && ft_active="true"
+        set -- $(force_tcp_counters)
+        case "$1" in ''|*[!0-9]*) ;; *) ft_packets=$1 ;; esac
+        case "$2" in ''|*[!0-9]*) ;; *) ft_bytes=$2 ;; esac
+    fi
+
     # Build response
     jq -n \
         --argjson success true \
@@ -263,6 +275,11 @@ GET)
         --argjson nfqws_installed "$nfqws_ok" \
         --argjson tpws_installed "$tpws_ok" \
         --argjson kernel_module_loaded "$kmod_ok" \
+        --argjson ft_avail "$ft_avail" \
+        --argjson ft_enabled "$ft_enabled" \
+        --argjson ft_active "$ft_active" \
+        --argjson ft_packets "$ft_packets" \
+        --argjson ft_bytes "$ft_bytes" \
         '{
             success: $success,
             enabled: ($enabled == "1"),
@@ -276,7 +293,14 @@ GET)
             binary_installed: $binary_installed,
             nfqws_installed: $nfqws_installed,
             tpws_installed: $tpws_installed,
-            kernel_module_loaded: $kernel_module_loaded
+            kernel_module_loaded: $kernel_module_loaded,
+            force_tcp: {
+                available: $ft_avail,
+                enabled: $ft_enabled,
+                active: $ft_active,
+                rejected_packets: $ft_packets,
+                rejected_bytes: $ft_bytes
+            }
         }'
     ;;
 
@@ -585,6 +609,31 @@ POST)
 
         qlog_info "DPI engine binaries uninstalled successfully"
         cgi_success
+        ;;
+
+    force_tcp)
+        # Force TCP for video: reject LAN QUIC (UDP/443) so clients use TCP.
+        # Independent of the Video Optimizer / Masquerade mode switch.
+        new_enabled=$(echo "$POST_DATA" | jq -r '(.enabled) | if . == null then empty else tostring end')
+        case "$new_enabled" in
+            true) ft_cmd="on" ;;
+            false) ft_cmd="off" ;;
+            *)
+                cgi_error "missing_field" "enabled must be true or false"
+                exit 0
+                ;;
+        esac
+        if [ ! -x /usr/bin/qmanager_force_tcp ]; then
+            cgi_error "force_tcp_unavailable" "Force TCP is not installed"
+            exit 0
+        fi
+        if /usr/bin/qmanager_force_tcp "$ft_cmd" >/dev/null 2>&1; then
+            qlog_info "Force TCP for video $ft_cmd"
+            cgi_success
+        else
+            qlog_error "Force TCP for video $ft_cmd: rules did not reach the requested state"
+            cgi_error "force_tcp_failed" "Could not apply the QUIC rule"
+        fi
         ;;
 
     *)

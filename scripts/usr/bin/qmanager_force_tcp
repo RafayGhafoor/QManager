@@ -1,0 +1,52 @@
+#!/bin/sh
+# qmanager_force_tcp — CLI for the "Force TCP for video" (QUIC reject) policy.
+# See /usr/lib/qmanager/force_tcp.sh for what it does and why.
+#
+#   qmanager_force_tcp status   one line: enabled=0|1 active=0|1 packets=N bytes=N
+#   qmanager_force_tcp sync     make iptables match the uci switch (fw3 include,
+#                               net-health watchdog); exit 0 when they match
+#   qmanager_force_tcp on|off   set the switch, persist it, apply it
+#
+# Interface contract with net-health: `status` prints exactly one line in the
+# format above, and `sync` is idempotent.
+
+FORCE_TCP_LIB="${FORCE_TCP_LIB:-/usr/lib/qmanager/force_tcp.sh}"
+. "$FORCE_TCP_LIB" || exit 1
+
+_log() {
+    logger -t qmanager_force_tcp "$*" 2>/dev/null
+}
+
+case "$1" in
+    status)
+        force_tcp_enabled && en=1 || en=0
+        force_tcp_active && ac=1 || ac=0
+        set -- $(force_tcp_counters)
+        printf 'enabled=%s active=%s packets=%s bytes=%s\n' "$en" "$ac" "${1:-0}" "${2:-0}"
+        ;;
+    sync)
+        if force_tcp_sync; then
+            exit 0
+        fi
+        _log "sync failed (enabled=$(force_tcp_enabled && echo 1 || echo 0))"
+        exit 1
+        ;;
+    on|off)
+        [ "$1" = "on" ] && v=1 || v=0
+        $FORCE_TCP_UCI -q get quecmanager.video_optimizer >/dev/null 2>&1 || \
+            $FORCE_TCP_UCI -q set quecmanager.video_optimizer=video_optimizer
+        $FORCE_TCP_UCI -q set quecmanager.video_optimizer.force_tcp="$v"
+        $FORCE_TCP_UCI -q commit quecmanager
+        force_tcp_include_set "$1"
+        if force_tcp_sync; then
+            _log "force TCP $1"
+            exit 0
+        fi
+        _log "force TCP $1: iptables did not reach the requested state"
+        exit 1
+        ;;
+    *)
+        echo "usage: $0 status|sync|on|off" >&2
+        exit 2
+        ;;
+esac
