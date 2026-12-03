@@ -16,6 +16,7 @@ The SMS feature is a two-pane conversation center (threads per contact, received
 | Lock | `/var/lock/qmanager.lock`, taken by the broker itself. Callers never wrap `qsms` in `flock` |
 | Legacy binary | `/usr/bin/sms_tool`: retired in phase 4 (not bundled; `install.sh` and `uninstall.sh` delete it) |
 | Storage boot daemon | `/usr/bin/qmanager_sms_storage` (init.d: `/etc/init.d/qmanager_sms_storage`, START=99) |
+| Flash archive | `/usrdata/qmanager/sms_archive.json` via `sms_archive.sh`, moved there by `qmanager_sms_archive` (poller, every 10 min); newest 200 kept |
 | Reboot | Never |
 
 ## `qsms` Transport
@@ -176,6 +177,28 @@ GET failure envelopes: a list failure with `modem_busy` or `scan_in_progress` re
 `mark_read` and `mark_unread` are **not** backend actions. An unknown action returns `invalid_action`.
 
 Error codes added with the redesign: `invalid_smsc`, `smsc_read_failed`, `smsc_write_failed`, `missing_identities`, `missing_addr`, `command_failed`. Only the first three have `errors.json` entries; the rest are guards the UI does not normally reach and fall through to the `Modem reported: ...` catch-all. Existing codes are unchanged: `missing_action`, `missing_phone`, `missing_message`, `missing_indexes`, `partial_failure`, `delete_all_failed`, `send_failed`, `modem_busy`.
+
+## Flash Archive (`sms_archive.sh`)
+
+Received messages do not stay in the modem. A full mem3 store makes the modem refuse **every** new message, and the network stops retrying within days. Nothing else surfaced it: on 2026-12-03 an X75 had ME at 255/255 and had stored nothing for three weeks. So settled messages are **moved** to flash, and the archive keeps the newest `quecmanager.sms.archive_keep` (default **200**, clamped 20..2000; unset means 200, so no seed is needed).
+
+| Item | Value |
+|---|---|
+| Archive | `/usrdata/qmanager/sms_archive.json`, a JSON array of `{id, sender, content, timestamp, time, parts}` (multi-part already joined; `id` never repeats) |
+| Lib | `scripts/usr/lib/qmanager/sms_archive.sh` (`sms_archive_sync`, `_read`, `_delete_ids`, `_delete_sender`, `_clear`) |
+| CLI | `/usr/bin/qmanager_sms_archive sync\|status` |
+| Lock | `/var/run/qmanager/sms_archive.lock` (FD 7), its own flock. Never the modem lock: `qsms` takes that inside the broker |
+| Triggers | the poller's `sms_archive_tick` every 600 s (double-forked, so the poller never waits), and `qmanager_sms_storage` once at boot |
+
+**Sync order:** `qsms list all` -> join multi-part (same key as the conversation model) -> write the archive **durably** (`qm_durable_write`) -> `qsms delete` the moved slots. A crash between the last two leaves a message in both places. The next sync recognises it by `sender|timestamp|content` and only deletes it, and the inbox hides the modem copy in the meantime.
+
+**When a message moves:** once it is **600 s** old, because the forwarder polls the modem every 15 s and fingerprints what it sees there. A multi-part message moves once every part has arrived, or **3600 s** after its first part if one never does. Messages with a PDU decode error are never moved (they are not deleted either).
+
+**Conversation model:** archived messages enter `SMS_JQ_MODEL` as single-part raw messages with `storage: "DISK"` and `index` = archive id, so their identity is `DISK<id>:<time>`. GET adds `archive: {count, keep}`. Delete `{storage:"DISK", indexes:[ids]}` drops archive ids. Integers only; anything else is `missing_indexes`, and the request never reaches the ME/SM clamp. A conversation delete and `delete_all` also clear the sender, or the whole archive.
+
+**Inbox banner:** when the combined ME+SM `storage.used >= total`, the SMS page shows a page-level `degraded` Banner (`sms.center.storage_full.*`). With the archive running it should never appear.
+
+**Lifecycle:** files are installed by the directory-driven copy. `uninstall.sh` removes the archive with the other `/usrdata/qmanager` data. Config Backup does not carry it.
 
 ## Sent Log (`sms_sent.sh`)
 
