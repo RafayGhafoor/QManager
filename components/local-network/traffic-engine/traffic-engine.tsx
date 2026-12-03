@@ -447,6 +447,9 @@ export default function TrafficEngine() {
           packets={runningSettings?.packets_processed ?? 0}
           history={history}
           ttl={ttl}
+          forceTcp={vo.settings?.force_tcp ?? null}
+          forceTcpSaving={vo.isSavingForceTcp}
+          onForceTcpChange={vo.setForceTcp}
           isUninstalling={vo.isUninstalling}
           onUninstall={vo.runUninstall}
           onUninstalled={refreshAll}
