@@ -54,7 +54,16 @@
     "antenna_label": "Stato dell'antenna",
     "antenna_detail_both": "{{ports}}: {{db}} dB in meno rispetto alla porta migliore, sia su LTE sia su 5G.",
     "antenna_detail_lte": "{{ports}}: {{db}} dB in meno rispetto alla porta migliore su LTE.",
-    "antenna_detail_nr": "{{ports}}: {{db}} dB in meno rispetto alla porta migliore su 5G."
+    "antenna_detail_nr": "{{ports}}: {{db}} dB in meno rispetto alla porta migliore su 5G.",
+    "switch_sim": "Passa alla SIM {{slot}}",
+    "switch_sim_carrier": "Passa alla SIM {{slot}} · {{carrier}}",
+    "switching_sim": "Cambio SIM in corso…",
+    "switch_sim_title": "Passare alla SIM {{slot}}?",
+    "switch_sim_body": "Internet si interrompe mentre il modem cambia SIM e si registra sulla nuova rete, di solito per 30-60 secondi.",
+    "switch_sim_cancel": "Annulla",
+    "switch_sim_confirm": "Cambia SIM",
+    "switch_sim_done": "Passato alla SIM {{slot}}",
+    "switch_sim_failed": "Impossibile cambiare SIM."
   },
   "device_status": {
     "title": "Informazioni sul dispositivo",

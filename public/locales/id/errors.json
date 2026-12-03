@@ -226,5 +226,6 @@
   "invalid_monthly_gb": "Masukkan kuota bulanan di atas 0 dan hingga 100000 GB.",
   "invalid_reset_day": "Pilih hari reset dari 1 sampai 28.",
   "nothing_to_set": "Tidak ada perubahan kuota untuk disimpan.",
-  "ota_insufficient_space": "Ruang kosong di modem tidak cukup untuk memasang pembaruan. Kosongkan ruang lalu coba lagi."
+  "ota_insufficient_space": "Ruang kosong di modem tidak cukup untuk memasang pembaruan. Kosongkan ruang lalu coba lagi.",
+  "sim_switch_failed": "SIM tidak dapat dialihkan."
 }

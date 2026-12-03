@@ -54,7 +54,16 @@
     "antenna_label": "天线状态",
     "antenna_detail_both": "{{ports}}：在 LTE 和 5G 上均比最强端口弱 {{db}} dB。",
     "antenna_detail_lte": "{{ports}}：在 LTE 上比最强端口弱 {{db}} dB。",
-    "antenna_detail_nr": "{{ports}}：在 5G 上比最强端口弱 {{db}} dB。"
+    "antenna_detail_nr": "{{ports}}：在 5G 上比最强端口弱 {{db}} dB。",
+    "switch_sim": "切换到 SIM {{slot}}",
+    "switch_sim_carrier": "切换到 SIM {{slot}} · {{carrier}}",
+    "switching_sim": "正在切换 SIM…",
+    "switch_sim_title": "切换到 SIM {{slot}}？",
+    "switch_sim_body": "调制解调器更换 SIM 并注册新网络期间会断网，通常持续 30 到 60 秒。",
+    "switch_sim_cancel": "取消",
+    "switch_sim_confirm": "切换 SIM",
+    "switch_sim_done": "已切换到 SIM {{slot}}",
+    "switch_sim_failed": "无法切换 SIM。"
   },
   "device_status": {
     "title": "设备信息",

@@ -54,7 +54,16 @@
     "antenna_label": "Antenna health",
     "antenna_detail_both": "{{ports}}: {{db}} dB weaker than the best port on both LTE and 5G.",
     "antenna_detail_lte": "{{ports}}: {{db}} dB weaker than the best port on LTE.",
-    "antenna_detail_nr": "{{ports}}: {{db}} dB weaker than the best port on 5G."
+    "antenna_detail_nr": "{{ports}}: {{db}} dB weaker than the best port on 5G.",
+    "switch_sim": "Switch to SIM {{slot}}",
+    "switch_sim_carrier": "Switch to SIM {{slot}} · {{carrier}}",
+    "switching_sim": "Switching SIM…",
+    "switch_sim_title": "Switch to SIM {{slot}}?",
+    "switch_sim_body": "The internet drops while the modem changes SIM and registers on the new network, usually for 30 to 60 seconds.",
+    "switch_sim_cancel": "Cancel",
+    "switch_sim_confirm": "Switch SIM",
+    "switch_sim_done": "Switched to SIM {{slot}}",
+    "switch_sim_failed": "The SIM could not be switched."
   },
   "device_status": {
     "title": "Device Information",

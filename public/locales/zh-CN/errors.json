@@ -231,5 +231,6 @@
   "invalid_monthly_gb": "请输入大于 0 且不超过 100000 GB 的每月额度。",
   "invalid_reset_day": "请选择 1 至 28 之间的重置日。",
   "nothing_to_set": "没有可保存的额度更改。",
-  "ota_insufficient_space": "调制解调器的可用空间不足，无法安装更新。请释放空间后重试。"
+  "ota_insufficient_space": "调制解调器的可用空间不足，无法安装更新。请释放空间后重试。",
+  "sim_switch_failed": "无法切换 SIM。"
 }

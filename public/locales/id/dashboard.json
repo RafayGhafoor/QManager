@@ -54,7 +54,16 @@
     "antenna_label": "Kondisi antena",
     "antenna_detail_both": "{{ports}}: {{db}} dB lebih lemah dari port terbaik pada LTE dan 5G.",
     "antenna_detail_lte": "{{ports}}: {{db}} dB lebih lemah dari port terbaik pada LTE.",
-    "antenna_detail_nr": "{{ports}}: {{db}} dB lebih lemah dari port terbaik pada 5G."
+    "antenna_detail_nr": "{{ports}}: {{db}} dB lebih lemah dari port terbaik pada 5G.",
+    "switch_sim": "Beralih ke SIM {{slot}}",
+    "switch_sim_carrier": "Beralih ke SIM {{slot}} · {{carrier}}",
+    "switching_sim": "Mengganti SIM…",
+    "switch_sim_title": "Beralih ke SIM {{slot}}?",
+    "switch_sim_body": "Internet terputus saat modem mengganti SIM dan mendaftar ke jaringan baru, biasanya selama 30 hingga 60 detik.",
+    "switch_sim_cancel": "Batal",
+    "switch_sim_confirm": "Ganti SIM",
+    "switch_sim_done": "Beralih ke SIM {{slot}}",
+    "switch_sim_failed": "SIM tidak dapat dialihkan."
   },
   "device_status": {
     "title": "Informasi Perangkat",

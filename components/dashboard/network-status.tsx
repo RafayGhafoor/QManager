@@ -3,6 +3,7 @@
 import React from "react";
 import { motion } from "motion/react";
 import { useTranslation } from "react-i18next";
+import { SimSwitchButton } from "./sim-switch-button";
 
 import {
   Card,
@@ -505,6 +506,12 @@ const NetworkStatusComponent = ({
                     : carrier || t("network.no_carrier")
               }
             />
+            {!isLoading ? (
+              <SimSwitchButton
+                activeCarrier={carrier}
+                disabled={unreachable || isAirplaneMode}
+              />
+            ) : null}
           </motion.div>
 
           {/* === Orb 3 — Service ring stack ===

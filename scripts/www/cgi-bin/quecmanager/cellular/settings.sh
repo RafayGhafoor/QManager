@@ -527,6 +527,12 @@ if [ "$REQUEST_METHOD" = "POST" ]; then
     if [ -n "$sim_cfun_restored" ]; then
         sleep 2
         touch /tmp/qmanager_force_tier2
+        # At +2 s the new SIM is often not READY yet (CPIN error, no operator),
+        # and that one refresh then froze a stale "SIM error" on the dashboard
+        # until the next Tier-2 boundary (> 3 min measured on the X75,
+        # 2026-12-03). Re-arm while it settles: ~10, 20, 40 and 70 s.
+        ( for _d in 8 10 20 30; do sleep "$_d"; touch /tmp/qmanager_force_tier2; done ) \
+            </dev/null >/dev/null 2>&1 &
         # New SIM may expose a different carrier band policy — have the poller
         # re-read policy_band on its next cycle (pure flag drop, no AT here).
         touch /tmp/qmanager_refresh_policy_band
