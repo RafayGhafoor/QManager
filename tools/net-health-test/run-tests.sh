@@ -153,7 +153,7 @@ export NH_LIBDIR="$T/lib" NH_INITD="$T/initd" NH_UCI="$T/bin/uci" NH_NSLOOKUP="$
 export NH_TIMEOUT="$T/bin/timeout" NH_LOGGER="$T/bin/logger" NH_PING="$T/bin/ping"
 export NH_SMARTDNS="$T/bin/smartdns" NH_FORCE_TCP="$T/bin/force_tcp_absent"
 export NH_PROC="$T/proc" NH_RUN_DIR="$T/run" NH_DATA_DIR="$T/data" NH_PING_JSON="$T/ping.json"
-export NH_SD_CUSTOM="$T/etc/smartdns.custom.conf" NH_RESOLV="$T/resolv.conf.auto"
+export NH_SD_CUSTOM="$T/etc/smartdns.custom.conf" NH_RESOLV="$T/resolv.conf.auto" NH_SD_CONF="$T/etc/smartdns.conf"
 export NH_MAINT_LOCK="$T/maint.lock" NH_TICKS=1 NH_TICK=0 NH_BOOT_GRACE=0
 
 # ---- scenario plumbing -----------------------------------------------------------
@@ -164,6 +164,7 @@ reset() {  # reset NAME: fresh box, everything healthy
     mkdir -p "$T/proc/net" "$T/run" "$T/data" "$T/etc" "$FX"
     printf 'Iface\tDestination\tGateway\tFlags\tRefCnt\tUse\tMetric\tMask\tMTU\tWindow\tIRTT\nrmnet_mhi0.1\t00000000\t00000000\t0001\t0\t0\t0\t00000000\t0\t0\t0\n' > "$T/proc/net/route"
     printf 'nameserver 119.160.122.146\nnameserver 119.160.80.146\n' > "$T/resolv.conf.auto"
+    printf 'bind 127.0.0.1:5353\nserver https://dns.google/dns-query\nserver 119.160.122.146\nserver quic://dns.adguard.com\nserver https://dns.google/dns-query\n' > "$T/etc/smartdns.conf"
     cat > "$FX/uci.txt" <<'EOF'
 quecmanager.smartdns.enabled=1
 quecmanager.smartdns.lan_dns=1
@@ -284,13 +285,13 @@ tick 1
 no_actions; has_event failover_cleared_by_reboot; jeq failover 0
 
 reset same_name_gate
-echo flaky > "$FX/sd_mode"
+echo flaky > "$FX/sd_mode"; echo noanswer > "$FX/lan_mode"   # LAN failing too: a hard failure
 tick 3
 no_action "smartdns-qm"; has_event heal_skipped
 grep -q 'same_name_answered' "$T/data/events.jsonl" && ok || bad "no same_name_answered reason"
 
 reset carrier_gate
-echo noanswer > "$FX/sd_mode"; echo fail > "$FX/carrier_mode"
+echo noanswer > "$FX/sd_mode"; echo fail > "$FX/carrier_mode"; echo noanswer > "$FX/lan_mode"
 tick 4
 no_actions
 grep -q 'carrier_also_failed' "$T/data/events.jsonl" && ok || bad "no carrier_also_failed reason"
@@ -436,6 +437,43 @@ i=0; while [ $i -lt 40 ]; do echo '{"ts":1,"mono":1,"event":"x","detail":"","dry
 tick 1
 _l=$(wc -l < "$T/data/events.jsonl"); [ "$_l" -le 25 ] && ok || bad "event log not trimmed ($_l lines)"
 unset NH_EVENTS_MAX NH_EVENTS_SLACK
+
+# ---- soft negatives (runbook known-issues 53) -----------------------------
+reset soft_negative
+echo noanswer > "$FX/sd_mode"            # smartdns: fast "no records"; LAN path ok
+tick 6
+no_actions; jeq smartdns negative; jeq phase normal; jeq neg_episodes 1; jeq neg_ticks 6; jeq sd_fail 0
+_n=$(grep -c '"event":"smartdns_negative"' "$T/data/events.jsonl"); [ "$_n" = 1 ] && ok || bad "smartdns_negative logged x$_n, want once per episode"
+no_event smartdns_failing; no_event smartdns_restart; json_lines_valid
+# per-upstream verdicts: deduped, quic skipped, label without scheme/path
+grep -q 'upstreams: dns.google=NEG 119.160.122.146=NEG"' "$T/data/events.jsonl" && ok || bad "diag detail: $(grep smartdns_negative "$T/data/events.jsonl")"
+
+reset soft_negative_second_episode
+echo noanswer > "$FX/sd_mode"; tick 1
+echo ok > "$FX/sd_mode"; tick 1
+jeq smartdns ok
+echo noanswer > "$FX/sd_mode"; tick 1
+jeq neg_episodes 2; no_actions
+grep -q 'upstreams: rate_limited' "$T/data/events.jsonl" && ok || bad "second diag within NH_DIAG_MIN not rate-limited"
+
+reset soft_negative_no_failback_credit
+# While failed over, negatives are not healthy probes: no failback on them.
+echo timeout > "$FX/sd_mode"; tick 6
+jeq phase failover
+echo noanswer > "$FX/sd_mode"; : > "$FX/actions"; tick 12
+jeq phase failover; no_action "uci revert"
+
+reset negative_with_lan_failing
+echo noanswer > "$FX/sd_mode"; echo noanswer > "$FX/lan_mode"
+tick 2
+has_action "initd smartdns-qm restart"; has_event smartdns_failing
+grep -q '"event":"smartdns_failing".*lan noanswer; upstreams: dns.google=NEG' "$T/data/events.jsonl" && ok || bad "failing event lacks lan/upstreams detail"
+
+reset timeout_with_lan_ok
+# A timeout is never soft, even when the LAN still resolves via the carrier tier.
+echo timeout > "$FX/sd_mode"
+tick 2
+has_action "initd smartdns-qm restart"; jeq smartdns fail
 
 reset term_prompt
 # A TERM during the 60 s sleep must end the loop at once.

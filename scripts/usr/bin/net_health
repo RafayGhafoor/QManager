@@ -37,6 +37,13 @@
 #      (otherwise the wildcard provider or the world is broken, not smartdns).
 #      At most NH_BUDGET (4) heal actions per rolling hour; past that nothing
 #      heals and heal_budget_exhausted is logged once.
+#      A SOFT NEGATIVE is not a failure: both providers answered a fast
+#      "no records" while the LAN probe (through dnsmasq) still resolved. It is
+#      logged once per episode (smartdns_negative) and never healed - measured
+#      2026-12-04, restarts did not cure it and the LAN was unaffected.
+#      Timeouts, errors, "not listening", or a failing LAN probe still count.
+#      Each smartdns_negative / smartdns_failing event carries a per-upstream
+#      verdict (nh_diag), at most once per NH_DIAG_MIN.
 #   d. smartdns custom config last-known-good (see nh_config_tick).
 #   e. tpws blackhole guard: REDIRECT jump present + listener ABSENT (state 1,
 #      never 2/unknown) on 2 consecutive ticks -> rules removed at once, then
@@ -80,6 +87,7 @@ NH_RUN_DIR="${NH_RUN_DIR:-/var/run/qmanager}"
 NH_DATA_DIR="${NH_DATA_DIR:-/usrdata/qmanager/net_health}"
 NH_PING_JSON="${NH_PING_JSON:-/tmp/qmanager_ping.json}"
 NH_SD_CUSTOM="${NH_SD_CUSTOM:-/etc/qmanager/smartdns/smartdns.custom.conf}"
+NH_SD_CONF="${NH_SD_CONF:-/etc/qmanager/smartdns/smartdns.conf}"
 NH_RESOLV="${NH_RESOLV:-/tmp/resolv.conf.d/resolv.conf.auto}"
 NH_MAINT_LOCK="${NH_MAINT_LOCK:-/tmp/qmanager_watchcat.lock}"
 NH_LOCAL_NAME="${NH_LOCAL_NAME:-net-health-probe.lan}"
@@ -97,6 +105,8 @@ NH_FO_RESTART_MIN="${NH_FO_RESTART_MIN:-3600}"
 NH_DNSMASQ_MIN="${NH_DNSMASQ_MIN:-900}"
 NH_DPI_MIN="${NH_DPI_MIN:-900}"
 NH_FTCP_MIN="${NH_FTCP_MIN:-300}"
+NH_DIAG_MIN="${NH_DIAG_MIN:-600}"
+NH_DIAG_TIMEOUT="${NH_DIAG_TIMEOUT:-6}"
 NH_CFG_RESTORE_MIN="${NH_CFG_RESTORE_MIN:-3600}"
 NH_BUDGET="${NH_BUDGET:-4}"
 NH_BUDGET_WINDOW="${NH_BUDGET_WINDOW:-3600}"
@@ -326,6 +336,67 @@ nh_probe_smartdns() {
     NH_SD_DETAIL="$NH_SD_DETAIL,nip:$NH_Q"
     NH_SD=fail
     return 1
+}
+
+# nh_soft_negative DETAIL -> 0 when every provider answered a fast negative
+# ("noanswer"), i.e. smartdns replied, quickly, with nothing. Measured
+# 2026-12-04 (runbook known-issues 53): 32 such episodes in a night while the
+# WAN was clean and the LAN path (dnsmasq, strict-order, carrier tier behind
+# smartdns) kept resolving; 13 restarts did not stop them. With the LAN probe
+# also ok it is logged, never healed. A timeout or error is not soft.
+nh_soft_negative() {
+    case "$1" in *timeout*|*error*|'') return 1 ;; esac
+    return 0
+}
+
+# nh_diag -> NH_DIAG: ask every configured smartdns upstream directly, in
+# parallel, for the name the probe just failed on, and record one verdict
+# each (ok | NEG | TO | ERR). The point is to name the upstream (or rule them
+# all out, which points at smartdns itself) behind a failing episode. At most
+# once per NH_DIAG_MIN; never while the WAN is down (the caller is gated).
+nh_diag() {
+    NH_DIAG="none"
+    [ -n "$NH_SD_NAME" ] || return 0
+    nh_since "$NH_LAST_DIAG"
+    if [ "$NH_I" -lt "$NH_DIAG_MIN" ]; then NH_DIAG="rate_limited"; return 0; fi
+    NH_LAST_DIAG="$NH_MONO"
+    nh_ups=$(cat "$NH_SD_CONF" "$NH_SD_CUSTOM" 2>/dev/null | awk '$1 == "server" && !s[$2]++ { print $2 }')
+    [ -n "$nh_ups" ] || { NH_DIAG="no_upstreams"; return 0; }
+    nh_dd="$NH_RUN_DIR/net_health_diag.$$"
+    rm -rf "$nh_dd" 2>/dev/null
+    mkdir -p "$nh_dd" 2>/dev/null || { NH_DIAG="no_tmp"; return 0; }
+    nh_n=0
+    for nh_u in $nh_ups; do
+        nh_n=$((nh_n + 1))
+        case "$nh_u" in
+            https://*) nh_p=-H ;;
+            tls://*) nh_p=-S ;;
+            tcp://*) nh_p=-T; nh_u="${nh_u#tcp://}" ;;
+            udp://*) nh_p=-U; nh_u="${nh_u#udp://}" ;;
+            *://*) continue ;;
+            *) nh_p=-U ;;
+        esac
+        nh_l="${nh_u#*://}"; nh_l="${nh_l%%/*}"
+        (
+            o=$($NH_TIMEOUT "$NH_DIAG_TIMEOUT" "$NH_SMARTDNS" resolve $nh_p "@$nh_u" "$NH_SD_NAME" A 2>&1)
+            case "$o" in
+                *IN[[:space:]]1.2.3.4*) v=ok ;;
+                *"no records found"*) v=NEG ;;
+                *"timed out"*|'') v=TO ;;
+                *) v=ERR ;;
+            esac
+            printf '%s=%s\n' "$nh_l" "$v" > "$nh_dd/$nh_n"
+        ) &
+    done
+    wait
+    NH_DIAG=""
+    nh_k=1
+    while [ "$nh_k" -le "$nh_n" ]; do
+        [ -r "$nh_dd/$nh_k" ] && { read -r nh_x < "$nh_dd/$nh_k"; NH_DIAG="${NH_DIAG:+$NH_DIAG }$nh_x"; }
+        nh_k=$((nh_k + 1))
+    done
+    rm -rf "$nh_dd" 2>/dev/null
+    [ -n "$NH_DIAG" ] || NH_DIAG="none"
 }
 
 # LAN path: dnsmasq on 127.0.0.1:53. NH_LAN = ok | noanswer | timeout.
@@ -761,6 +832,7 @@ nh_state_defaults() {
     NH_LAST_TPWS_EVENT=$NH_NEVER; NH_TPWS_REMOVALS=0
     NH_LAST_EVENT=""; NH_LAST_EVENT_TS=0; NH_LKG_MD5=""; NH_STARTED=0; NH_TICK_N=0
     NH_PREV_WAN=""; NH_PREV_SD=""; NH_PREV_LAN=""; NH_PREV_EN=""; NH_PREV_DRY=""
+    NH_NEG_EPISODES=0; NH_NEG_TICKS=0; NH_LAST_DIAG=$NH_NEVER
 }
 
 # Resume after a procd respawn (same boot: /var/run survives a respawn, not a
@@ -782,7 +854,8 @@ nh_state_load() {
         last_dm_restart:NH_LAST_DM_RESTART last_dpi_restart:NH_LAST_DPI_RESTART \
         last_tpws_event:NH_LAST_TPWS_EVENT tpws_removals:NH_TPWS_REMOVALS \
         last_ftcp_sync:NH_LAST_FTCP last_cfg_restore:NH_LAST_CFG_RESTORE \
-        last_event_ts:NH_LAST_EVENT_TS started:NH_STARTED ticks:NH_TICK_N; do
+        last_event_ts:NH_LAST_EVENT_TS started:NH_STARTED ticks:NH_TICK_N \
+        neg_episodes:NH_NEG_EPISODES neg_ticks:NH_NEG_TICKS last_diag:NH_LAST_DIAG; do
         nh_jget "${nh_k%%:*}" || continue
         eval "nh_d=\$${nh_k#*:}"
         nh_int "$NH_V" "$nh_d"
@@ -805,14 +878,14 @@ nh_state_load() {
 nh_state_write() {
     nh_budget_prune
     nh_clean "$NH_SD_DETAIL"; nh_sdd="$NH_C"
-    printf '{"ts":%s,"mono":%s,"started":%s,"ticks":%s,"enabled":%s,"dry_run":%s,"wan":"%s","wan_src":"%s","smartdns":"%s","smartdns_detail":"%s","lan":"%s","dnsmasq":"%s","tpws":"%s","force_tcp":"%s","config":"%s","phase":"%s","failover":%s,"fo_sec":"%s","fo_entry":"%s","sd_fail":%s,"sd_ok":%s,"post_restart_fail":%s,"dm_dead":%s,"tpws_absent":%s,"sd_ok_since":%s,"last_sd_restart":%s,"last_dm_restart":%s,"last_dpi_restart":%s,"last_ftcp_sync":%s,"last_cfg_restore":%s,"heal_marks":"%s","heals_last_hour":%s,"budget_exhausted":%s,"last_event":"%s","last_event_ts":%s,"lkg_md5":"%s","sd_state":"%s","last_tpws_event":%s,"tpws_removals":%s}\n' \
+    printf '{"ts":%s,"mono":%s,"started":%s,"ticks":%s,"enabled":%s,"dry_run":%s,"wan":"%s","wan_src":"%s","smartdns":"%s","smartdns_detail":"%s","lan":"%s","dnsmasq":"%s","tpws":"%s","force_tcp":"%s","config":"%s","phase":"%s","failover":%s,"fo_sec":"%s","fo_entry":"%s","sd_fail":%s,"sd_ok":%s,"post_restart_fail":%s,"dm_dead":%s,"tpws_absent":%s,"sd_ok_since":%s,"last_sd_restart":%s,"last_dm_restart":%s,"last_dpi_restart":%s,"last_ftcp_sync":%s,"last_cfg_restore":%s,"heal_marks":"%s","heals_last_hour":%s,"budget_exhausted":%s,"last_event":"%s","last_event_ts":%s,"lkg_md5":"%s","sd_state":"%s","last_tpws_event":%s,"tpws_removals":%s,"neg_episodes":%s,"neg_ticks":%s,"last_diag":%s}\n' \
         "$NH_WALL" "$NH_MONO" "$NH_STARTED" "$NH_TICK_N" "$NH_EN" "$NH_DRY" \
         "$NH_WAN" "$NH_WAN_SRC" "$NH_SD" "$nh_sdd" "$NH_LAN" "$NH_DM" "$NH_TPWS" "$NH_FTCP" "$NH_CFG" \
         "$NH_PHASE" "$NH_FO" "$NH_FO_SEC" "$NH_FO_ENTRY" "$NH_SD_FAIL" "$NH_SD_OK" "$NH_POST_FAIL" \
         "$NH_DM_DEAD" "$NH_TPWS_ABSENT" "$NH_SD_OK_SINCE" "$NH_LAST_SD_RESTART" "$NH_LAST_DM_RESTART" \
         "$NH_LAST_DPI_RESTART" "$NH_LAST_FTCP" "$NH_LAST_CFG_RESTORE" "$NH_MARKS" "$NH_HEALS" \
         "$NH_EXHAUSTED" "$NH_LAST_EVENT" "$NH_LAST_EVENT_TS" "$NH_LKG_MD5" "$NH_PREV_SD" \
-        "$NH_LAST_TPWS_EVENT" "$NH_TPWS_REMOVALS" \
+        "$NH_LAST_TPWS_EVENT" "$NH_TPWS_REMOVALS" "$NH_NEG_EPISODES" "$NH_NEG_TICKS" "$NH_LAST_DIAG" \
         > "$NH_JSON.tmp" 2>/dev/null && mv -f "$NH_JSON.tmp" "$NH_JSON" 2>/dev/null
 }
 
@@ -822,7 +895,7 @@ nh_tick() {
     nh_clock
     NH_TICK_N=$((NH_TICK_N + 1))
     NH_SD=off; NH_SD_DETAIL=""; NH_LAN=skip; NH_DM=skip; NH_TPWS=off; NH_FTCP=absent
-    NH_WAN=skip; NH_WAN_SRC=""
+    NH_WAN=skip; NH_WAN_SRC=""; NH_SD_PENDING=0
 
     nh_uget quecmanager.net_health.enabled
     NH_EN=1
@@ -906,10 +979,7 @@ nh_tick() {
                     NH_UNWIRED_NOTED=0
                     NH_LAST_SKIP=""
                 else
-                    NH_SD_FAIL=$((NH_SD_FAIL + 1))
-                    NH_SD_OK=0
-                    NH_SD_OK_SINCE=-1
-                    [ "$NH_PHASE" = "restarted" ] && NH_POST_FAIL=$((NH_POST_FAIL + 1))
+                    NH_SD_PENDING=1
                 fi
             else
                 NH_SD=unsupported
@@ -921,16 +991,6 @@ nh_tick() {
             NH_SD_OK_SINCE=-1
             [ "$NH_PHASE" = "failover" ] || NH_PHASE=normal
         fi
-        # Transitions are logged at the heal threshold, not per flap.
-        if [ "$NH_SD" = "ok" ] && [ "$NH_PREV_SD" = "fail" ]; then
-            nh_event smartdns_recovered "$NH_SD_DETAIL"; NH_PREV_SD=ok
-        elif [ "$NH_SD" != "ok" ] && [ "$NH_SD" != "off" ] && [ "$NH_SD_FAIL" -ge "$NH_FAIL_THRESHOLD" ] \
-            && [ "$NH_PREV_SD" != "fail" ]; then
-            nh_event smartdns_failing "$NH_SD_FAIL probes: $NH_SD_DETAIL"; NH_PREV_SD=fail
-        elif [ "$NH_SD" = "ok" ]; then
-            NH_PREV_SD=ok
-        fi
-
         nh_probe_lan
         NH_DM=ok
         if [ "$NH_LAN" = "timeout" ]; then
@@ -950,6 +1010,36 @@ nh_tick() {
             nh_event lan_dns_failing "$NH_LAN"
         fi
         NH_PREV_LAN="$NH_LAN"
+
+        # smartdns failure accounting, now that the LAN probe is known: a soft
+        # negative (see nh_soft_negative) is logged and counts neither way.
+        if [ "$NH_SD_PENDING" = "1" ]; then
+            NH_SD_OK=0
+            NH_SD_OK_SINCE=-1
+            if [ "$NH_SD" = "fail" ] && [ "$NH_LAN" = "ok" ] && nh_soft_negative "$NH_SD_DETAIL"; then
+                NH_SD=negative
+                NH_NEG_TICKS=$((NH_NEG_TICKS + 1))
+                if [ "$NH_PREV_SD" != "negative" ]; then
+                    NH_NEG_EPISODES=$((NH_NEG_EPISODES + 1))
+                    nh_diag
+                    nh_event smartdns_negative "lan ok, no heal; $NH_SD_DETAIL; upstreams: $NH_DIAG"
+                    NH_PREV_SD=negative
+                fi
+            else
+                NH_SD_FAIL=$((NH_SD_FAIL + 1))
+                [ "$NH_PHASE" = "restarted" ] && NH_POST_FAIL=$((NH_POST_FAIL + 1))
+            fi
+        fi
+        # Transitions are logged at the heal threshold, not per flap.
+        if [ "$NH_SD" = "ok" ] && [ "$NH_PREV_SD" = "fail" ]; then
+            nh_event smartdns_recovered "$NH_SD_DETAIL"; NH_PREV_SD=ok
+        elif [ "$NH_SD" != "ok" ] && [ "$NH_SD" != "off" ] && [ "$NH_SD" != "negative" ] \
+            && [ "$NH_SD_FAIL" -ge "$NH_FAIL_THRESHOLD" ] && [ "$NH_PREV_SD" != "fail" ]; then
+            nh_diag
+            nh_event smartdns_failing "$NH_SD_FAIL probes: $NH_SD_DETAIL; lan $NH_LAN; upstreams: $NH_DIAG"; NH_PREV_SD=fail
+        elif [ "$NH_SD" = "ok" ]; then
+            NH_PREV_SD=ok
+        fi
 
         # -- d. config bookkeeping, c. heals --
         if [ "$NH_SD_ENABLED" = "1" ]; then nh_config_tick; else NH_CFG=skip; fi
@@ -994,7 +1084,7 @@ NH_SEQ=0
 NH_CFG_MD5=""; NH_CFG_VALID=1; NH_CFG_CHECK=0; NH_CFG_NOTED=""
 NH_LAST_SKIP=""; NH_LAST_HOLD=""; NH_UNWIRED_NOTED=0
 NH_DRY=0; NH_EN=1; NH_HEALS=0; NH_MAINT=0
-NH_SD=off; NH_SD_DETAIL=""; NH_LAN=skip; NH_DM=skip; NH_TPWS=off; NH_FTCP=absent
+NH_SD=off; NH_SD_DETAIL=""; NH_LAN=skip; NH_DM=skip; NH_TPWS=off; NH_FTCP=absent; NH_SD_PENDING=0
 NH_CFG=skip; NH_WAN=skip; NH_WAN_SRC=""; NH_SD_ENABLED=""; NH_LAN_DNS=""; NH_SD_PORT=5353
 
 nh_clock
