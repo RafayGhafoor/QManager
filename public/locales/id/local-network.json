@@ -698,5 +698,96 @@
       "install_failed": "Resolver tidak dapat dipasang",
       "uninstall_failed": "Resolver tidak dapat dihapus"
     }
+  },
+  "devices": {
+    "page_title": "Perangkat & DHCP",
+    "page_description": "Lihat apa yang terhubung ke jaringan Anda, blokir internet untuk perangkat, dan atur cara alamat diberikan.",
+    "refresh": "Muat ulang",
+    "list": {
+      "title": "Perangkat terhubung",
+      "description": "Pemblokiran memutus internet perangkat; perangkat tetap bisa menjangkau router ini.",
+      "group": {
+        "online": "Online",
+        "offline": "Baru terlihat"
+      },
+      "unnamed": "Perangkat tanpa nama",
+      "chip": {
+        "online": "Online",
+        "offline": "Offline",
+        "blocked": "Tanpa internet",
+        "self": "Perangkat ini"
+      },
+      "lease_minutes_one": "Sewa tersisa {{count}} mnt",
+      "lease_minutes_other": "Sewa tersisa {{count}} mnt",
+      "lease_hours": "Sewa tersisa {{h}} j {{m}} mnt",
+      "lease_days_one": "Sewa tersisa {{count}} hari",
+      "lease_days_other": "Sewa tersisa {{count}} hari",
+      "block": "Blokir",
+      "unblock": "Buka blokir",
+      "block_aria": "Blokir internet untuk {{name}}",
+      "confirm": {
+        "title": "Blokir internet untuk {{name}}?",
+        "body": "Perangkat tetap di jaringan Anda dan masih bisa menjangkau router ini. Anda bisa membuka blokir kapan saja.",
+        "action": "Blokir"
+      },
+      "toast_blocked": "Internet untuk {{name}} diblokir.",
+      "toast_unblocked": "{{name}} bisa memakai internet lagi.",
+      "toast_block_failed": "Tidak dapat memblokir {{name}}.",
+      "toast_unblock_failed": "Tidak dapat membuka blokir {{name}}.",
+      "not_enforced": "Pemblokiran sedang tidak diterapkan. Muat ulang sebentar lagi.",
+      "empty_title": "Belum ada perangkat",
+      "empty_body": "Perangkat muncul di sini setelah bergabung ke jaringan Anda.",
+      "error_title": "Tidak dapat memuat perangkat",
+      "error_body": "Router tidak menjawab. Coba lagi sebentar lagi."
+    },
+    "dhcp": {
+      "title": "Server DHCP",
+      "description": "Memberikan alamat ke perangkat yang bergabung ke jaringan Anda.",
+      "rows": {
+        "enabled": {
+          "label": "Server DHCP",
+          "on": "Perangkat mendapat alamat secara otomatis.",
+          "off": "Perangkat memerlukan alamat tetap untuk terhubung."
+        },
+        "start": {
+          "label": "Alamat pertama",
+          "hint": "Posisi dalam subnet, 1 sampai {{max}}."
+        },
+        "limit": {
+          "label": "Ukuran pool",
+          "out_of_range": "Pool harus berakhir paling lambat di posisi {{max}}."
+        },
+        "leasetime": {
+          "label": "Waktu sewa",
+          "hint": "Berapa lama perangkat menyimpan alamatnya."
+        }
+      },
+      "lease_unit": {
+        "s_one": "{{count}} dtk",
+        "s_other": "{{count}} dtk",
+        "m_one": "{{count}} mnt",
+        "m_other": "{{count}} mnt",
+        "h_one": "{{count}} j",
+        "h_other": "{{count}} j",
+        "d_one": "{{count}} hari",
+        "d_other": "{{count}} hari"
+      },
+      "foot": {
+        "pending": "Perangkat menerapkan perubahan saat memperbarui sewa.",
+        "turning_off": "Setelah ini, perangkat baru tidak akan mendapat alamat."
+      },
+      "blocked_busy": "Failover DNS sedang aktif. Coba lagi dalam beberapa menit.",
+      "blocked_pool": "Perbaiki pool alamat terlebih dahulu.",
+      "confirm_off": {
+        "title": "Matikan server DHCP?",
+        "body": "Perangkat kehilangan alamatnya saat sewa berakhir, kecuali memakai alamat tetap.",
+        "action": "Matikan"
+      },
+      "toast_saved": "Pengaturan DHCP diterapkan.",
+      "toast_disabled": "Server DHCP dimatikan.",
+      "toast_save_failed": "Tidak dapat menerapkan pengaturan DHCP.",
+      "error_title": "Tidak dapat memuat pengaturan DHCP",
+      "error_body": "Router tidak menjawab. Coba lagi sebentar lagi."
+    }
   }
 }

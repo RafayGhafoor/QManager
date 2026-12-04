@@ -66,7 +66,8 @@
     "support": "支持",
     "donate": "捐赠项目",
     "languages": "语言",
-    "prometheus": "Prometheus"
+    "prometheus": "Prometheus",
+    "devices_dhcp": "设备与 DHCP"
   },
   "switcher": {
     "opens_new_tab": "在新标签页中打开",

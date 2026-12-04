@@ -66,7 +66,8 @@
     "support": "Supporto",
     "donate": "Dona al progetto",
     "languages": "Lingue",
-    "prometheus": "Prometheus"
+    "prometheus": "Prometheus",
+    "devices_dhcp": "Dispositivi e DHCP"
   },
   "switcher": {
     "opens_new_tab": "Si apre in una nuova scheda",

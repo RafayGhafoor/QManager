@@ -700,5 +700,96 @@
       "install_failed": "Impossibile installare il resolver",
       "uninstall_failed": "Impossibile rimuovere il resolver"
     }
+  },
+  "devices": {
+    "page_title": "Dispositivi e DHCP",
+    "page_description": "Vedi cosa è connesso alla rete, blocca l'accesso a internet di un dispositivo e imposta come vengono assegnati gli indirizzi.",
+    "refresh": "Aggiorna",
+    "list": {
+      "title": "Dispositivi connessi",
+      "description": "Il blocco toglie internet al dispositivo; può ancora raggiungere questo router.",
+      "group": {
+        "online": "Online",
+        "offline": "Visti di recente"
+      },
+      "unnamed": "Dispositivo senza nome",
+      "chip": {
+        "online": "Online",
+        "offline": "Offline",
+        "blocked": "Senza internet",
+        "self": "Questo dispositivo"
+      },
+      "lease_minutes_one": "Lease: {{count}} min rimanente",
+      "lease_minutes_other": "Lease: {{count}} min rimanenti",
+      "lease_hours": "Lease: {{h}} h {{m}} min rimanenti",
+      "lease_days_one": "Lease: {{count}} giorno rimanente",
+      "lease_days_other": "Lease: {{count}} giorni rimanenti",
+      "block": "Blocca",
+      "unblock": "Sblocca",
+      "block_aria": "Blocca l'accesso a internet di {{name}}",
+      "confirm": {
+        "title": "Bloccare l'accesso a internet di {{name}}?",
+        "body": "Resta nella rete e può ancora raggiungere questo router. Puoi sbloccarlo in qualsiasi momento.",
+        "action": "Blocca"
+      },
+      "toast_blocked": "Accesso a internet bloccato per {{name}}.",
+      "toast_unblocked": "{{name}} può di nuovo usare internet.",
+      "toast_block_failed": "Impossibile bloccare {{name}}.",
+      "toast_unblock_failed": "Impossibile sbloccare {{name}}.",
+      "not_enforced": "Il blocco non è attivo al momento. Aggiorna tra poco.",
+      "empty_title": "Nessun dispositivo",
+      "empty_body": "I dispositivi compaiono qui quando si collegano alla rete.",
+      "error_title": "Impossibile caricare i dispositivi",
+      "error_body": "Il router non ha risposto. Riprova tra poco."
+    },
+    "dhcp": {
+      "title": "Server DHCP",
+      "description": "Assegna gli indirizzi ai dispositivi che si collegano alla rete.",
+      "rows": {
+        "enabled": {
+          "label": "Server DHCP",
+          "on": "I dispositivi ricevono un indirizzo automaticamente.",
+          "off": "I dispositivi hanno bisogno di un indirizzo fisso."
+        },
+        "start": {
+          "label": "Primo indirizzo",
+          "hint": "Posizione nella sottorete, da 1 a {{max}}."
+        },
+        "limit": {
+          "label": "Dimensione del pool",
+          "out_of_range": "Il pool deve terminare entro la posizione {{max}}."
+        },
+        "leasetime": {
+          "label": "Durata del lease",
+          "hint": "Per quanto tempo un dispositivo mantiene l'indirizzo."
+        }
+      },
+      "lease_unit": {
+        "s_one": "{{count}} s",
+        "s_other": "{{count}} s",
+        "m_one": "{{count}} min",
+        "m_other": "{{count}} min",
+        "h_one": "{{count}} h",
+        "h_other": "{{count}} h",
+        "d_one": "{{count}} giorno",
+        "d_other": "{{count}} giorni"
+      },
+      "foot": {
+        "pending": "I dispositivi applicano le modifiche al rinnovo del lease.",
+        "turning_off": "Dopo questo, i nuovi dispositivi non riceveranno un indirizzo."
+      },
+      "blocked_busy": "Il failover DNS è attivo. Riprova tra qualche minuto.",
+      "blocked_pool": "Correggi prima il pool di indirizzi.",
+      "confirm_off": {
+        "title": "Disattivare il server DHCP?",
+        "body": "I dispositivi perdono l'indirizzo alla scadenza del lease, a meno che non usino un indirizzo fisso.",
+        "action": "Disattiva"
+      },
+      "toast_saved": "Impostazioni DHCP applicate.",
+      "toast_disabled": "Server DHCP disattivato.",
+      "toast_save_failed": "Impossibile applicare le impostazioni DHCP.",
+      "error_title": "Impossibile caricare le impostazioni DHCP",
+      "error_body": "Il router non ha risposto. Riprova tra poco."
+    }
   }
 }

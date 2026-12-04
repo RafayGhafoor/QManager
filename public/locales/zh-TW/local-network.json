@@ -698,5 +698,96 @@
       "install_failed": "無法安裝解析器",
       "uninstall_failed": "無法移除解析器"
     }
+  },
+  "devices": {
+    "page_title": "裝置與 DHCP",
+    "page_description": "查看連線到網路的裝置，禁止裝置存取網際網路，並設定位址分配方式。",
+    "refresh": "重新整理",
+    "list": {
+      "title": "已連線裝置",
+      "description": "封鎖後裝置無法存取網際網路，但仍可存取本路由器。",
+      "group": {
+        "online": "線上",
+        "offline": "最近出現"
+      },
+      "unnamed": "未命名裝置",
+      "chip": {
+        "online": "線上",
+        "offline": "離線",
+        "blocked": "禁止上網",
+        "self": "本裝置"
+      },
+      "lease_minutes_one": "租期剩餘 {{count}} 分鐘",
+      "lease_minutes_other": "租期剩餘 {{count}} 分鐘",
+      "lease_hours": "租期剩餘 {{h}} 小時 {{m}} 分鐘",
+      "lease_days_one": "租期剩餘 {{count}} 天",
+      "lease_days_other": "租期剩餘 {{count}} 天",
+      "block": "封鎖",
+      "unblock": "解除封鎖",
+      "block_aria": "禁止 {{name}} 存取網際網路",
+      "confirm": {
+        "title": "禁止 {{name}} 存取網際網路？",
+        "body": "該裝置仍留在網路中，並可存取本路由器。您可以隨時解除封鎖。",
+        "action": "封鎖"
+      },
+      "toast_blocked": "已禁止 {{name}} 存取網際網路。",
+      "toast_unblocked": "{{name}} 已恢復網際網路存取。",
+      "toast_block_failed": "無法封鎖 {{name}}。",
+      "toast_unblock_failed": "無法解除封鎖 {{name}}。",
+      "not_enforced": "封鎖目前未生效，請稍後重新整理。",
+      "empty_title": "暫無裝置",
+      "empty_body": "裝置加入網路後會顯示在這裡。",
+      "error_title": "無法載入裝置",
+      "error_body": "路由器沒有回應，請稍後再試。"
+    },
+    "dhcp": {
+      "title": "DHCP 伺服器",
+      "description": "為加入網路的裝置分配位址。",
+      "rows": {
+        "enabled": {
+          "label": "DHCP 伺服器",
+          "on": "裝置自動取得位址。",
+          "off": "裝置需要固定位址才能連線。"
+        },
+        "start": {
+          "label": "起始位址",
+          "hint": "子網路中的位置，1 到 {{max}}。"
+        },
+        "limit": {
+          "label": "位址池大小",
+          "out_of_range": "位址池必須在位置 {{max}} 或之前結束。"
+        },
+        "leasetime": {
+          "label": "租期",
+          "hint": "裝置保留位址的時長。"
+        }
+      },
+      "lease_unit": {
+        "s_one": "{{count}} 秒",
+        "s_other": "{{count}} 秒",
+        "m_one": "{{count}} 分鐘",
+        "m_other": "{{count}} 分鐘",
+        "h_one": "{{count}} 小時",
+        "h_other": "{{count}} 小時",
+        "d_one": "{{count}} 天",
+        "d_other": "{{count}} 天"
+      },
+      "foot": {
+        "pending": "裝置在續租時套用變更。",
+        "turning_off": "此後新裝置將無法取得位址。"
+      },
+      "blocked_busy": "DNS 容錯移轉正在進行中，請幾分鐘後再試。",
+      "blocked_pool": "請先修正位址池。",
+      "confirm_off": {
+        "title": "關閉 DHCP 伺服器？",
+        "body": "租期到期後，裝置將失去位址，除非使用固定位址。",
+        "action": "關閉"
+      },
+      "toast_saved": "DHCP 設定已套用。",
+      "toast_disabled": "DHCP 伺服器已關閉。",
+      "toast_save_failed": "無法套用 DHCP 設定。",
+      "error_title": "無法載入 DHCP 設定",
+      "error_body": "路由器沒有回應，請稍後再試。"
+    }
   }
 }

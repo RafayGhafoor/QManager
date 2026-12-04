@@ -126,6 +126,7 @@ const navLocalNetwork: NavItem[] = [
     url: "/local-network/ip-passthrough",
     icon: "tune",
     items: [
+      { t_key: "devices_dhcp", url: "/local-network/devices" },
       { t_key: "ttl_mtu_settings", url: "/local-network/ttl-settings" },
       { t_key: "custom_dns", url: "/local-network/custom-dns" },
       { t_key: "smartdns", url: "/local-network/smartdns" },

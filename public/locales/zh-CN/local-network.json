@@ -724,5 +724,96 @@
       "saving": "验证中…",
       "reset": "撤销"
     }
+  },
+  "devices": {
+    "page_title": "设备与 DHCP",
+    "page_description": "查看连接到网络的设备，禁止设备访问互联网，并设置地址分配方式。",
+    "refresh": "刷新",
+    "list": {
+      "title": "已连接设备",
+      "description": "屏蔽后设备无法访问互联网，但仍可访问本路由器。",
+      "group": {
+        "online": "在线",
+        "offline": "最近出现"
+      },
+      "unnamed": "未命名设备",
+      "chip": {
+        "online": "在线",
+        "offline": "离线",
+        "blocked": "禁止上网",
+        "self": "本设备"
+      },
+      "lease_minutes_one": "租期剩余 {{count}} 分钟",
+      "lease_minutes_other": "租期剩余 {{count}} 分钟",
+      "lease_hours": "租期剩余 {{h}} 小时 {{m}} 分钟",
+      "lease_days_one": "租期剩余 {{count}} 天",
+      "lease_days_other": "租期剩余 {{count}} 天",
+      "block": "屏蔽",
+      "unblock": "解除屏蔽",
+      "block_aria": "禁止 {{name}} 访问互联网",
+      "confirm": {
+        "title": "禁止 {{name}} 访问互联网？",
+        "body": "该设备仍留在网络中，并可访问本路由器。您可以随时解除屏蔽。",
+        "action": "屏蔽"
+      },
+      "toast_blocked": "已禁止 {{name}} 访问互联网。",
+      "toast_unblocked": "{{name}} 已恢复互联网访问。",
+      "toast_block_failed": "无法屏蔽 {{name}}。",
+      "toast_unblock_failed": "无法解除屏蔽 {{name}}。",
+      "not_enforced": "屏蔽当前未生效，请稍后刷新。",
+      "empty_title": "暂无设备",
+      "empty_body": "设备加入网络后会显示在这里。",
+      "error_title": "无法加载设备",
+      "error_body": "路由器没有响应，请稍后再试。"
+    },
+    "dhcp": {
+      "title": "DHCP 服务器",
+      "description": "为加入网络的设备分配地址。",
+      "rows": {
+        "enabled": {
+          "label": "DHCP 服务器",
+          "on": "设备自动获取地址。",
+          "off": "设备需要固定地址才能连接。"
+        },
+        "start": {
+          "label": "起始地址",
+          "hint": "子网中的位置，1 到 {{max}}。"
+        },
+        "limit": {
+          "label": "地址池大小",
+          "out_of_range": "地址池必须在位置 {{max}} 或之前结束。"
+        },
+        "leasetime": {
+          "label": "租期",
+          "hint": "设备保留地址的时长。"
+        }
+      },
+      "lease_unit": {
+        "s_one": "{{count}} 秒",
+        "s_other": "{{count}} 秒",
+        "m_one": "{{count}} 分钟",
+        "m_other": "{{count}} 分钟",
+        "h_one": "{{count}} 小时",
+        "h_other": "{{count}} 小时",
+        "d_one": "{{count}} 天",
+        "d_other": "{{count}} 天"
+      },
+      "foot": {
+        "pending": "设备在续租时应用更改。",
+        "turning_off": "此后新设备将无法获取地址。"
+      },
+      "blocked_busy": "DNS 故障转移正在进行中，请几分钟后再试。",
+      "blocked_pool": "请先修正地址池。",
+      "confirm_off": {
+        "title": "关闭 DHCP 服务器？",
+        "body": "租期到期后，设备将失去地址，除非使用固定地址。",
+        "action": "关闭"
+      },
+      "toast_saved": "DHCP 设置已应用。",
+      "toast_disabled": "DHCP 服务器已关闭。",
+      "toast_save_failed": "无法应用 DHCP 设置。",
+      "error_title": "无法加载 DHCP 设置",
+      "error_body": "路由器没有响应，请稍后再试。"
+    }
   }
 }

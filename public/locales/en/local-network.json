@@ -726,5 +726,96 @@
       "saving": "Validating…",
       "reset": "Revert"
     }
+  },
+  "devices": {
+    "page_title": "Devices & DHCP",
+    "page_description": "See what is connected to your network, block a device from the internet, and set how addresses are handed out.",
+    "refresh": "Refresh",
+    "list": {
+      "title": "Connected devices",
+      "description": "Blocking cuts a device off the internet; it can still reach this router.",
+      "group": {
+        "online": "Online",
+        "offline": "Recently seen"
+      },
+      "unnamed": "Unnamed device",
+      "chip": {
+        "online": "Online",
+        "offline": "Offline",
+        "blocked": "No internet",
+        "self": "This device"
+      },
+      "lease_minutes_one": "Lease {{count}} min left",
+      "lease_minutes_other": "Lease {{count}} min left",
+      "lease_hours": "Lease {{h}} h {{m}} min left",
+      "lease_days_one": "Lease {{count}} day left",
+      "lease_days_other": "Lease {{count}} days left",
+      "block": "Block",
+      "unblock": "Unblock",
+      "block_aria": "Block {{name}} from the internet",
+      "confirm": {
+        "title": "Block {{name}} from the internet?",
+        "body": "It stays on your network and can still reach this router. You can unblock it at any time.",
+        "action": "Block"
+      },
+      "toast_blocked": "{{name}} is blocked from the internet.",
+      "toast_unblocked": "{{name}} can use the internet again.",
+      "toast_block_failed": "Couldn't block {{name}}.",
+      "toast_unblock_failed": "Couldn't unblock {{name}}.",
+      "not_enforced": "Blocking isn't being enforced right now. Refresh in a moment.",
+      "empty_title": "No devices yet",
+      "empty_body": "Devices appear here once they join your network.",
+      "error_title": "Couldn't load devices",
+      "error_body": "The router didn't answer. Try again in a moment."
+    },
+    "dhcp": {
+      "title": "DHCP server",
+      "description": "Hands out addresses to devices that join your network.",
+      "rows": {
+        "enabled": {
+          "label": "DHCP server",
+          "on": "Devices get an address automatically.",
+          "off": "Devices need a fixed address to connect."
+        },
+        "start": {
+          "label": "First address",
+          "hint": "Position in the subnet, 1 to {{max}}."
+        },
+        "limit": {
+          "label": "Pool size",
+          "out_of_range": "The pool must end at or before position {{max}}."
+        },
+        "leasetime": {
+          "label": "Lease time",
+          "hint": "How long a device keeps its address."
+        }
+      },
+      "lease_unit": {
+        "s_one": "{{count}} s",
+        "s_other": "{{count}} s",
+        "m_one": "{{count}} min",
+        "m_other": "{{count}} min",
+        "h_one": "{{count}} h",
+        "h_other": "{{count}} h",
+        "d_one": "{{count}} day",
+        "d_other": "{{count}} days"
+      },
+      "foot": {
+        "pending": "Devices pick up changes when they renew their lease.",
+        "turning_off": "New devices won't get an address after this."
+      },
+      "blocked_busy": "DNS failover is active. Try again in a few minutes.",
+      "blocked_pool": "Fix the address pool first.",
+      "confirm_off": {
+        "title": "Turn off the DHCP server?",
+        "body": "Devices lose their address when their lease runs out, unless they use a fixed address.",
+        "action": "Turn off"
+      },
+      "toast_saved": "DHCP settings applied.",
+      "toast_disabled": "DHCP server turned off.",
+      "toast_save_failed": "Couldn't apply the DHCP settings.",
+      "error_title": "Couldn't load DHCP settings",
+      "error_body": "The router didn't answer. Try again in a moment."
+    }
   }
 }
