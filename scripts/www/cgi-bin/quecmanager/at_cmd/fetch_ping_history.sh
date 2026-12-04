@@ -64,13 +64,28 @@ serve_ping_since() {
         echo "[]"
         return
     fi
-    awk -v s="$since" '
+    # A poller asks for the last ~30 s; scan only the ring's tail (400 rows,
+    # ~67 min at 10 s) when its first row is not newer than since - otherwise
+    # rows could be missed, so fall back to the whole file.
+    local tail_first
+    local src
+    src="$PING_HISTORY_FILE"
+    tail_first=$(tail -n 400 "$PING_HISTORY_FILE" | head -n 1 | sed -n 's/.*"ts":\([0-9]*\).*/\1/p')
+    case "$tail_first" in
+        ''|*[!0-9]*) ;;
+        *) [ "$tail_first" -le "$since" ] && src="-" ;;
+    esac
+    if [ "$src" = "-" ]; then
+        tail -n 400 "$PING_HISTORY_FILE"
+    else
+        cat "$PING_HISTORY_FILE"
+    fi | awk -v s="$since" '
         BEGIN { printf "[" }
         match($0, /"ts":[0-9]+/) {
             t = substr($0, RSTART + 5, RLENGTH - 5) + 0
             if (t > s + 0) { if (n++) printf ","; printf "%s", $0 }
         }
-        END { printf "]\n" }' "$PING_HISTORY_FILE"
+        END { printf "]\n" }'
 }
 
 case "&$QUERY_STRING" in
