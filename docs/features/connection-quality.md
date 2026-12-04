@@ -21,6 +21,7 @@ The Connection Quality settings page (Monitoring → Connection Quality) control
 | Ping daemon output | `/tmp/qmanager_ping.json` |
 | Ping archive (history-v3) | `/usrdata/qmanager/ping_history/YYYY-MM-DD.jsonl[.gz]`, row `[ts,n,ok,avg,min,max,jit,loss]`, 14 d / 512 KB / 4096 KB floor, written by `ping_minute_tick` in `qmanager_poller` |
 | Ranged history CGI | `GET /cgi-bin/quecmanager/at_cmd/fetch_ping_history.sh?range=1h\|6h\|24h\|7d` (no query = the unchanged 10 s ring) |
+| Incremental ring read | `?since=<epoch>` returns only ring rows with `ts > since` (same row shape; scans the last 400 rows when they cover `since`). `useLatencyHistory` reads the full ring once, then `since` every 30 s, a full re-read every 30 min, merging by `ts` so a server without `since` still works. Never drop this back to a bare poll: the ring is ~700 KB |
 | Restart log | `/usrdata/qmanager/boot_log.jsonl` (cap 60 lines), once-per-boot marker `/tmp/qmanager_boot_logged`, clock-trusted marker `/tmp/qmanager_clock_synced` (hotplug `ntp/26-qmanager-clock`) |
 | Types / hook | `types/ping-history.ts`, `hooks/use-ping-history.ts`, dashboard `connection-quality-dialog.tsx` |
 | Shared ping-cache reader + profile table | `scripts/usr/lib/qmanager/conn_state.sh` (`conn_state_read`, `conn_state_resolve`, `conn_state_cadence`); sourced by `qmanager_ping`, `qmanager_poller`, `qmanager_watchcat`, `ping_profile.sh`, `watchdog.sh` |

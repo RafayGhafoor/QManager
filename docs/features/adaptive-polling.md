@@ -388,3 +388,18 @@ The poller also writes a root-level **`mono`** integer field on every `write_cac
 - **The Rust parser ports were removed (2026-10-25).** `native/qmanager_atd/src/poll/` (Rust ports of the AT parsers and the env writer, behind the `poll` cargo feature) was never wired: the poller parses every AT reply in shell and there is no `POLL` verb. Phase D was not built (decided 2026-10-19): A+B+C already meet the active gate (4.9 %), and D would save about 1-2 % in the active tier only. The module, its feature and its parity data were deleted; see [`at-broker.md`](at-broker.md#removed-the-unwired-poll-module-2026-10-25) and [`docs/architecture/poller-on-broker.md`](../architecture/poller-on-broker.md). Protocol number 3 is the QMI lane ([`qmi-lane.md`](qmi-lane.md)); number 4 stays unassigned.
 - **Timestamps around a baseband SSR can run backwards.** The NITZ clock step on an SSR moved the wall clock back about 80 s and forward again during a fault test. Poller freshness uses `.mono`, which is unaffected. When reading `qmanager.log` around an SSR, trust the line order, not the printed times.
 - **`isDefault: true` is lost on first save, even with default values.** Once the user saves any settings (even unchanged defaults), the `quecmanager.poller` section exists and `isDefault` is always `false`. To restore the "never configured" state, delete the section directly in UCI.
+
+## CPU figure unit
+
+`cpu_usage` = busy ticks / (cores x `CPU_HZ` x seconds) over a 30 s window. `CPU_HZ` is
+**USER_HZ = 100**, the unit of `/proc/stat`, fixed by the kernel ABI whatever `CONFIG_HZ` is.
+It was 250 until 2026-12-04, which published 2.5x low (measured on the X75: 999 ticks per core
+in 10 s). Idle does accrue normally; an older note blaming `CONFIG_NO_HZ` was the same mix-up.
+
+## Hidden tabs
+
+Dashboard polls go through `lib/visible-interval.ts` (`startVisibleInterval`): nothing is
+requested while the tab is hidden, one read fires on return, and a tick is skipped while the
+previous call is in flight. A hidden tab therefore no longer refreshes the UI heartbeat through
+`auth/check.sh`, so the poller can fall to `idle`/`deep`. New polling hooks should use it.
+
