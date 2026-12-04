@@ -27,6 +27,7 @@
 #   - DPI rules: nftables (/etc/nftables.d/12-mangle-qmanager-dpi.nft + live
 #     chain) and the redirect engine's NAT chain (QMANAGER_DPI_TPWS)
 #   - Force TCP for video: filter chain QMANAGER_FORCE_TCP + firewall.qm_force_tcp
+#   - LAN device block list: filter chain QMANAGER_LAN_BLOCK + firewall.qm_lan_block
 #   - Runtime state in /tmp (JSON cache, logs, PID files, sessions)
 #   - Cron jobs
 #   - Optionally: /etc/qmanager/ (password, profiles, backups)
@@ -559,6 +560,16 @@ remove_backend() {
         uci -q delete firewall.qm_force_tcp
         uci -q commit firewall
         info "Removed Force TCP firewall include"
+    fi
+
+    # --- LAN device block list: chain QMANAGER_LAN_BLOCK + fw3 include ---
+    if [ -x /usr/bin/qmanager_lan_block ] && [ -f /usr/lib/qmanager/lan_block.sh ]; then
+        ( . /usr/lib/qmanager/lan_block.sh && lan_block_remove ) 2>/dev/null || true
+    fi
+    if [ -n "$(uci -q get firewall.qm_lan_block 2>/dev/null)" ]; then
+        uci -q delete firewall.qm_lan_block
+        uci -q commit firewall
+        info "Removed LAN device block firewall include"
     fi
 
     # --- msmtp config + bandwidth certs (if present in config dir) ---

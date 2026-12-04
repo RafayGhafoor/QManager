@@ -1,0 +1,6 @@
+# fw3 script include (firewall.qm_lan_block, reload=1): re-applies the LAN
+# device block list after every firewall start/reload, including boot. fw3
+# flushes FORWARD and INPUT on reload, so without this blocked devices would
+# silently get the internet back. Present only while a MAC is blocked.
+[ -x /usr/bin/qmanager_lan_block ] && /usr/bin/qmanager_lan_block sync >/dev/null 2>&1
+true

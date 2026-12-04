@@ -1,0 +1,54 @@
+#!/bin/sh
+# qmanager_lan_block — CLI for the LAN device block list (internet only).
+# See /usr/lib/qmanager/lan_block.sh for what it does and why.
+#
+#   qmanager_lan_block status         one line: blocked=N active=0|1
+#   qmanager_lan_block list           blocked MACs, one per line
+#   qmanager_lan_block sync           make iptables match the list (fw3 include)
+#   qmanager_lan_block block <mac>    add, persist, apply
+#   qmanager_lan_block unblock <mac>  remove, persist, apply
+#
+# Exit: 0 ok, 1 iptables did not reach the state, 2 bad MAC, 3 list full.
+
+LAN_BLOCK_LIB="${LAN_BLOCK_LIB:-/usr/lib/qmanager/lan_block.sh}"
+. "$LAN_BLOCK_LIB" || exit 1
+
+_log() {
+    logger -t qmanager_lan_block "$*" 2>/dev/null
+}
+
+case "$1" in
+    status)
+        n=$(lan_block_list | grep -c .)
+        if [ "$n" -gt 0 ]; then
+            lan_block_active && ac=1 || ac=0
+        else
+            lan_block_present && ac=1 || ac=0
+        fi
+        printf 'blocked=%s active=%s\n' "$n" "$ac"
+        ;;
+    list)
+        lan_block_list
+        ;;
+    sync)
+        lan_block_sync && exit 0
+        _log "sync failed ($(lan_block_list | grep -c .) blocked)"
+        exit 1
+        ;;
+    block|unblock)
+        [ -n "$2" ] || { echo "usage: $0 $1 <mac>" >&2; exit 2; }
+        if [ "$1" = "block" ]; then lan_block_add "$2"; else lan_block_del "$2"; fi
+        rc=$?
+        case "$rc" in
+            0) _log "$1 $(lan_block_norm_mac "$2")" ;;
+            2) echo "invalid MAC: $2" >&2 ;;
+            3) echo "block list full ($LAN_BLOCK_MAX)" >&2 ;;
+            *) _log "$1 $2: iptables did not reach the requested state" ;;
+        esac
+        exit "$rc"
+        ;;
+    *)
+        echo "usage: $0 status|list|sync|block <mac>|unblock <mac>" >&2
+        exit 2
+        ;;
+esac
