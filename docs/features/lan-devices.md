@@ -3,7 +3,8 @@
 One page, two cards:
 
 1. **Connected devices**: every device the router knows about, grouped Online /
-   Recently seen, with a per-device **internet block**.
+   Recently seen, with a per-device **internet block**, an **address
+   reservation** (row menu) and the **manufacturer** from the MAC's vendor prefix.
 2. **DHCP server**: on/off, address pool (first offset + size), lease time.
 
 Sidebar: Local Network → Settings → Devices & DHCP.
@@ -16,10 +17,12 @@ Sidebar: Local Network → Settings → Devices & DHCP.
 | Block CLI | `scripts/usr/bin/qmanager_lan_block` (`status`, `list`, `sync`, `block <mac>`, `unblock <mac>`) |
 | fw3 include | `scripts/usr/lib/qmanager/lan_block.fwinclude` (runs `qmanager_lan_block sync`) |
 | CGI | `network/lan_clients.sh` (GET list; POST `{action: block\|unblock, mac}`) |
-| CGI | `network/dhcp.sh` (GET; POST `{enabled, start, limit, leasetime}`) |
+| CGI | `network/dhcp.sh` (GET incl. `reservations[]`; POST `{enabled, start, limit, leasetime}`, `{action: reserve, mac, ip, name}`, `{action: unreserve, mac}`) |
+| Reservation library | `scripts/usr/lib/qmanager/dhcp_hosts.sh` (stages `dhcp` host sections; caller commits) |
+| Vendor worker | `scripts/usr/bin/qmanager_mac_vendor <request-file>` (background, never in a request) |
 | Hooks | `use-lan-clients.ts` (15 s poll via `startVisibleInterval`, `pendingMac`), `use-dhcp-settings.ts` |
-| Types | `types/lan-clients.ts` (`LanClient`, `LanClientsStatus`, `DhcpSettings`, `DhcpStatus`) |
-| UI | `components/local-network/devices/` (`lan-devices.tsx`, `devices-card.tsx`, `dhcp-card.tsx`, `address.ts` + test, `shapes.ts`) |
+| Types | `types/lan-clients.ts` (`LanClient`, `LanClientsStatus`, `DhcpSettings`, `DhcpStatus`, `DhcpReservation`) |
+| UI | `components/local-network/devices/` (`lan-devices.tsx` holds both hooks, `devices-card.tsx`, `reserve-dialog.tsx`, `dhcp-card.tsx`, `address.ts` (`poolRange`, `ipSortKey`, `inSubnet`), `vendor.ts` (`shortVendor`) + tests, `shapes.ts`) |
 
 Not to be confused with `network/lan_devices.sh` / `use-lan-devices.ts` /
 `types/lan-devices.ts`, the read-only device picker of IP Passthrough.
@@ -89,12 +92,60 @@ Not to be confused with `network/lan_devices.sh` / `use-lan-devices.ts` /
 - Turning the server off asks for confirmation: devices keep their address until
   their lease runs out, then lose it unless they are statically addressed.
 
+### Reservations (fixed address per device)
+
+- A reservation is an OpenWrt `config host` in `dhcp` with **one** MAC and an
+  IPv4 `ip` (optional `name`). dnsmasq renders it as `dhcp-host=<mac>,<ip>[,<name>]`.
+  They are the user's own DHCP data, interoperable with LuCI and hand edits.
+- `dhcp_hosts.sh` only **stages**; `dhcp.sh` owns the `dhcp_busy` guard, the
+  commit and the `dnsmasq reload` (`commit_and_reload`, which reverts on a failed
+  commit). Reserving updates the MAC's existing single-MAC section in place,
+  otherwise adds one; unreserving deletes it. Unreserving a MAC with nothing
+  reserved returns the state and changes nothing.
+- A section carrying **several MACs** (written by LuCI or by hand) is never edited
+  or deleted here: `reserve_shared`, because changing it would also move the
+  other devices.
+- Checks, in order: `invalid_mac`; `reserve_ip_invalid` (outside the LAN subnet,
+  or offset not in `1 .. size-2`; the address may lie outside the dynamic pool);
+  `reserve_ip_router` (the LAN IP); `reserve_ip_in_use` (held right now by a
+  different MAC in the lease file or the ARP table); `reserve_ip_taken` (reserved
+  for another MAC); `reserve_name_invalid` (letters, digits, inner hyphens, at
+  most 63). `inSubnet` in `address.ts` mirrors the subnet check for the dialog.
+- A new reservation does **not** move a device that holds another address: it
+  takes effect when the device renews or reconnects. The row shows "Gets <ip>
+  when it reconnects" while `reserved_ip != ip`.
+- Device-list merge: a reservation's name overrides the lease hostname, and a
+  reserved device with no lease or ARP entry still lists, at its reserved IP.
+
+### Manufacturer names (MAC vendor lookup)
+
+- **Privacy:** only the 3-byte OUI (`9c:58:84`) leaves the router, to
+  `https://api.macvendors.com/<oui>`. Randomised ("private") MACs, second hex
+  digit in `2 6 a e`, are never sent; the row says "Private address".
+- `lan_clients.sh` never waits on the network: it reads the cache, writes the
+  OUIs it lacks to `/tmp/qmanager_mac_vendor.req` (`M` = look up, `P` = present)
+  and spawns the worker detached only when something is missing.
+- Worker: `flock -n` (one run at a time), at most 20 lookups a run, 1 s apart
+  (the free API allows 1/s and 1000/day). 200 = name (sanitised, <= 64 chars),
+  404 = no vendor (`-`, retried after 30 days), 429 ends the run, any other
+  failure holds runs off for 10 min (`/tmp/qmanager_mac_vendor.fail`). Skips while
+  the clock reads before 2023.
+- Cache `/usrdata/qmanager/mac_vendors.tsv`: `oui, vendor|-, fetched, last_seen`,
+  **capped at 128 prefixes**, evicting those seen longest ago (vendor prefixes,
+  not devices: many devices share one). Written only after a lookup, atomically.
+- Off switch: `uci set quecmanager.lan_devices.vendor_lookup=0` (nothing is sent;
+  cached names still show).
+- UI: `shortVendor` keeps the brand (before the first comma, no parentheticals,
+  no trailing legal-form words). An unnamed device is titled "<Brand> device".
+
 ## Lifecycle
 
 - `install.sh` copies `usr/lib/qmanager` and `usr/bin` wholesale, so no install
   hook is needed. Nothing is seeded: an absent list means nothing is blocked.
 - `uninstall.sh` runs `lan_block_remove` and deletes `firewall.qm_lan_block`, in
-  lockstep with the Force TCP cleanup beside it.
+  lockstep with the Force TCP cleanup beside it, and removes the vendor cache and
+  its `/tmp` files. **Reservations are kept**: they are standard `dhcp` host
+  entries that belong to the user.
 - The list survives reboots and firewall reloads through the fw3 include. Measured:
   after `/etc/init.d/firewall reload` the block was active again with both jumps
   above the ESTABLISHED accept.
