@@ -17,7 +17,7 @@
 # minute folded in from this RAM ring. See history_agg.sh. Without a range the
 # output above is unchanged.
 #
-# Endpoint: GET /cgi-bin/quecmanager/at_cmd/fetch_ping_history.sh[?range=]
+# Endpoint: GET /cgi-bin/quecmanager/at_cmd/fetch_ping_history.sh[?range=|?since=]
 # Response: application/json
 #
 # Install location: /www/cgi-bin/quecmanager/at_cmd/fetch_ping_history.sh
@@ -48,8 +48,34 @@ serve_ping_ranged() {
     ha_ping_response "$range"
 }
 
+# ?since=<epoch> returns only ring rows with ts > since, same shape as the
+# full array. The dashboard polls every 30 s and used to re-download the whole
+# 24 h ring (~700 KB, 8 640 rows) each time; with since it gets a few rows.
+# A client must tolerate a server that ignores since (older builds) - it
+# filters by ts itself.
+serve_ping_since() {
+    local since
+    since="${QUERY_STRING#*since=}"
+    since="${since%%&*}"
+    case "$since" in
+        ''|*[!0-9]*) cgi_error "invalid_since" "since must be an epoch second"; return ;;
+    esac
+    if [ ! -s "$PING_HISTORY_FILE" ]; then
+        echo "[]"
+        return
+    fi
+    awk -v s="$since" '
+        BEGIN { printf "[" }
+        match($0, /"ts":[0-9]+/) {
+            t = substr($0, RSTART + 5, RLENGTH - 5) + 0
+            if (t > s + 0) { if (n++) printf ","; printf "%s", $0 }
+        }
+        END { printf "]\n" }' "$PING_HISTORY_FILE"
+}
+
 case "&$QUERY_STRING" in
     *"&range="*) serve_ping_ranged ;;
+    *"&since="*) serve_ping_since ;;
     *) serve_ndjson_as_array "$PING_HISTORY_FILE" ;;
 esac
 exit 0

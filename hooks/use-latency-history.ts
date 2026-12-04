@@ -8,7 +8,7 @@ import type { PingHistoryEntry } from "@/types/modem-status";
 // useLatencyHistory — Polling Hook for Ping History Chart
 // =============================================================================
 // Fetches the ping history NDJSON (converted to JSON array by the CGI endpoint)
-// at a 30-second interval. Historical data does not need real-time refresh.
+// at a 30-second interval: one full read, then only newer rows (`?since=`). Historical data does not need real-time refresh.
 // Polling pauses while the tab is hidden and resumes (with one immediate read)
 // when it becomes visible again.
 //
@@ -25,6 +25,14 @@ const HISTORY_ENDPOINT =
 
 /** Poll every 30s — historical data does not need real-time cadence */
 const DEFAULT_POLL_INTERVAL = 30_000;
+
+/**
+ * The ring is 24 h of 10 s probes (~700 KB). After one full read, each poll
+ * asks only for rows newer than the last one held (`?since=`), and a full read
+ * every RESYNC_MS re-aligns with the ring (daemon restart, rows the ring has
+ * dropped). A server that ignores `since` still works: rows are merged by ts.
+ */
+const RESYNC_MS = 30 * 60_000;
 
 export interface UseLatencyHistoryOptions {
   /** Polling interval in ms (default: 30000) */
@@ -56,9 +64,23 @@ export function useLatencyHistory(
   const mountedRef = useRef(true);
   const intervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
 
+  // Rows held (oldest first), the time of the last full read, the ring's
+  // length at that read (the trim cap), and an in-flight guard so a slow
+  // answer is never overtaken by the next tick.
+  const rowsRef = useRef<PingHistoryEntry[]>([]);
+  const fullAtRef = useRef(0);
+  const capRef = useRef(0);
+  const inFlightRef = useRef(false);
+
   const fetchHistory = useCallback(async () => {
+    if (inFlightRef.current) return;
+    inFlightRef.current = true;
     try {
-      const response = await authFetch(HISTORY_ENDPOINT);
+      const held = rowsRef.current;
+      const lastTs = held.length ? held[held.length - 1].ts : 0;
+      const full = !lastTs || Date.now() - fullAtRef.current > RESYNC_MS;
+      const url = full ? HISTORY_ENDPOINT : `${HISTORY_ENDPOINT}?since=${lastTs}`;
+      const response = await authFetch(url);
 
       if (!response.ok) {
         throw new Error(`HTTP ${response.status}: ${response.statusText}`);
@@ -68,7 +90,25 @@ export function useLatencyHistory(
 
       if (!mountedRef.current) return;
 
-      setData(json);
+      let next: PingHistoryEntry[];
+      if (full) {
+        next = json;
+        fullAtRef.current = Date.now();
+        capRef.current = json.length;
+      } else {
+        const fresh = json.filter((e) => e.ts > lastTs);
+        if (fresh.length === 0) {
+          setError(null);
+          setIsLoading(false);
+          return;
+        }
+        next = held.concat(fresh);
+        const cap = Math.max(capRef.current, 1);
+        if (next.length > cap) next = next.slice(next.length - cap);
+      }
+      rowsRef.current = next;
+
+      setData(next);
       setError(null);
       setIsLoading(false);
     } catch (err) {
@@ -80,6 +120,8 @@ export function useLatencyHistory(
           : "Failed to fetch ping history";
       setError(message);
       setIsLoading(false);
+    } finally {
+      inFlightRef.current = false;
     }
   }, []);
 
