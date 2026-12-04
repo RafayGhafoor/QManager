@@ -39,7 +39,7 @@ else
             ok "no DNS failover active (phase $(NH_F phase))"
         fi
         [ "$(NH_F dry_run)" = "1" ] && info "dry_run=1: logging only, no heal actions"
-        info "last tick: wan=$(NH_F wan) smartdns=$(NH_F smartdns) lan=$(NH_F lan) dnsmasq=$(NH_F dnsmasq) tpws=$(NH_F tpws) force_tcp=$(NH_F force_tcp) config=$(NH_F config) heals_last_hour=$(NH_F heals_last_hour)"
+        info "last tick: wan=$(NH_F wan) smartdns=$(NH_F smartdns) lan=$(NH_F lan) dnsmasq=$(NH_F dnsmasq) tpws=$(NH_F tpws) force_tcp=$(NH_F force_tcp) config=$(NH_F config) heals_last_hour=$(NH_F heals_last_hour) neg_episodes=$(NH_F neg_episodes)"
         [ "$(NH_F budget_exhausted)" = "1" ] && warn "heal budget exhausted - something keeps breaking; read $NH_EVENTS"
         [ "$(NH_F tpws)" = "blackhole" ] && warn "tpws redirect present with no listener (guard acts on the 2nd tick)"
     else

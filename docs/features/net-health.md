@@ -3,7 +3,7 @@
 Bounded auto-heal for the LAN's DNS path (smartdns + dnsmasq), the tpws redirect and
 Force-TCP drift. Daemon `scripts/usr/bin/net_health`, procd service
 `scripts/etc/init.d/net-health` (START=99, respawn 3600 5 5), one tick every 60 s.
-Test harness: `tools/net-health-test/run-tests.sh` (shims for every command; 132 cases).
+Test harness: `tools/net-health-test/run-tests.sh` (shims for every command; 155 cases).
 
 ## Invariants
 
@@ -24,6 +24,17 @@ Test harness: `tools/net-health-test/run-tests.sh` (shims for every command; 132
   reports `unsupported` and the DNS ladder never runs.
 - **Every DNS heal is gated twice:** the same name is asked again, and the carrier
   resolver must answer it. If the carrier can't, the problem is upstream, not smartdns.
+- **A soft negative is not a failure.** Both providers answering a fast "no records" while
+  the LAN probe (a third name through dnsmasq, same tick) still resolves is logged once per
+  episode as `smartdns_negative` and counts neither toward the ladder nor as healthy. It
+  never heals: on the X75, 13 restarts in a night did not stop such episodes, and the LAN
+  was unaffected. Timeouts, errors, `not_listening` or a failing LAN probe still count.
+  State fields: `neg_episodes`, `neg_ticks`.
+- **Per-upstream diagnosis.** `smartdns_negative` and `smartdns_failing` carry `upstreams:
+  <host>=ok|NEG|TO|ERR ...`. That is every `server` line of `smartdns.conf` plus the custom
+  file, deduplicated, `quic://` skipped, asked in parallel for the failing name with `smartdns
+  resolve -H/-S/-T/-U @<server>` (6 s each), at most once per 10 min (`NH_DIAG_MIN`,
+  `last_diag`). It costs ~2 s of wall time on the X75 with 8 upstreams.
 - **Ladder:** 2 failures -> `smartdns-qm restart` (<= 1 / 15 min); 2 more -> failover;
   10 healthy probes -> failback. dnsmasq not answering `net-health-probe.lan` for 2 ticks
   -> dnsmasq restart (<= 1 / 15 min).
@@ -59,7 +70,7 @@ Test harness: `tools/net-health-test/run-tests.sh` (shims for every command; 132
 | `/usrdata/qmanager/net_health/smartdns.custom.conf.lkg` / `.bad` | config snapshot / the rejected file kept for reading |
 | `services_health.sh` | reports it on the services CGI. `use-services.ts` drops unknown ids, so the UI doesn't show it yet |
 
-Event names: `started resumed enabled disabled dry_run_changed wan_down wan_up
+Event names: `smartdns_negative started resumed enabled disabled dry_run_changed wan_down wan_up
 smartdns_failing smartdns_recovered smartdns_restart failover failback failover_overridden
 failover_cleared_by_reboot rewired boot_rewire smartdns_down_unwired lan_dns_failing
 lan_dns_recovered dnsmasq_restart tpws_rules_removed dpi_restart force_tcp_resynced
