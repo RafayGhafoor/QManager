@@ -75,10 +75,11 @@ TIER2_EVERY=15         # Tier 2 runs every N Tier-1 cycles
 # cpu_usage window. The published figure is BUSY ticks over the ticks that
 # SHOULD have elapsed (cores x CONFIG_HZ x seconds), recomputed once per
 # window and held in between - a utilisation, not whatever burst landed in
-# one poll interval. CPU_HZ is this kernel's CONFIG_HZ (250, an assumption:
-# a different board would need it re-checked); CPU_CORES is counted from
-# /proc/stat. Values are % of the WHOLE BOX, as before.
-CPU_HZ=250
+# one poll interval. CPU_HZ is USER_HZ, the unit of every /proc/stat tick:
+# fixed at 100 by the kernel ABI whatever CONFIG_HZ is (250 here was a mix-up
+# that published 2.5x too low; measured: 999 ticks per core in 10 s on the
+# X75). CPU_CORES is counted from /proc/stat. Values are % of the WHOLE BOX.
+CPU_HZ=100
 CPU_WINDOW_SEC=30      # steady-state window
 CPU_FIRST_WINDOW=4     # first published value, this soon after a restart
 # Dev-only AT tap (B5.29 parse-parity corpus). Off unless the root-owned flag
@@ -806,9 +807,9 @@ update_proc_metrics() {
     if [ -n "$_pm_tag" ]; then
         [ "$_pm_cores" -gt 0 ] 2>/dev/null || _pm_cores=1
 
-        # BUSY is the work actually done. idle and iowait are deliberately NOT
-        # in the numerator: this kernel is CONFIG_NO_HZ (tickless), so idle
-        # time is not accrued and an idle-based ratio is biased upward.
+        # BUSY is the work actually done, over the ticks that should have
+        # elapsed. (An older note here said NO_HZ stops idle accruing; it does
+        # not - all fields sum to ~100/s per core. That was the 100-vs-250 mix-up.)
         local _pm_busy
         _pm_busy=$((_pm_user + _pm_nice + _pm_sys + _pm_irq + _pm_sirq + _pm_steal))
 
