@@ -743,7 +743,8 @@
         "online": "Online",
         "offline": "Offline",
         "blocked": "No internet",
-        "self": "This device"
+        "self": "This device",
+        "reserved": "Reserved"
       },
       "lease_minutes_one": "Lease {{count}} min left",
       "lease_minutes_other": "Lease {{count}} min left",
@@ -766,7 +767,13 @@
       "empty_title": "No devices yet",
       "empty_body": "Devices appear here once they join your network.",
       "error_title": "Couldn't load devices",
-      "error_body": "The router didn't answer. Try again in a moment."
+      "error_body": "The router didn't answer. Try again in a moment.",
+      "vendor_device": "{{vendor}} device",
+      "private_mac": "Private address",
+      "reserved_pending": "Gets {{ip}} when it reconnects",
+      "menu_aria": "More actions for {{name}}",
+      "menu_reserve": "Reserve IP address",
+      "menu_change_reservation": "Change reserved address"
     },
     "dhcp": {
       "title": "DHCP server",
@@ -816,6 +823,24 @@
       "toast_save_failed": "Couldn't apply the DHCP settings.",
       "error_title": "Couldn't load DHCP settings",
       "error_body": "The router didn't answer. Try again in a moment."
+    },
+    "reserve": {
+      "title": "Reserve an address for {{name}}",
+      "title_edit": "Reserved address for {{name}}",
+      "description": "This device always gets the same address. A change applies when it reconnects or renews its lease.",
+      "ip_label": "IP address",
+      "ip_hint": "For {{mac}}",
+      "ip_invalid": "Use a free address inside your network.",
+      "name_label": "Name (optional)",
+      "name_hint": "Letters, digits and hyphens.",
+      "name_invalid": "Use only letters, digits and hyphens, up to 63.",
+      "blocked_busy": "DNS failover is active. Try again in a few minutes.",
+      "remove": "Remove reservation",
+      "save": "Save",
+      "toast_saved": "{{name}} will always get {{ip}}.",
+      "toast_failed": "Couldn't reserve an address for {{name}}.",
+      "toast_removed": "Reservation for {{name}} removed.",
+      "toast_remove_failed": "Couldn't remove the reservation for {{name}}."
     }
   }
 }

@@ -34,7 +34,7 @@ import {
   type SegmentedOption,
 } from "@/components/ui/segmented-field";
 import { Skeleton } from "@/components/ui/skeleton";
-import { useDhcpSettings } from "@/hooks/use-dhcp-settings";
+import type { UseDhcpSettingsReturn } from "@/hooks/use-dhcp-settings";
 import { resolveErrorMessage } from "@/lib/i18n/resolve-error";
 import { staggerRowItem, staggerRows } from "@/lib/motion";
 import { cn } from "@/lib/utils";
@@ -116,9 +116,13 @@ function SettingRow({
   );
 }
 
-export function DhcpCard() {
+export interface DhcpCardProps {
+  /** Shared with the devices card, which makes reservations through it. */
+  dhcp: UseDhcpSettingsReturn;
+}
+
+export function DhcpCard({ dhcp }: DhcpCardProps) {
   const { t } = useTranslation("local-network");
-  const dhcp = useDhcpSettings();
   const { status, isLoading, isSaving, readFailed } = dhcp;
   const formId = React.useId();
   const startId = React.useId();

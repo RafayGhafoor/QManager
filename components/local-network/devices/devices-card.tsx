@@ -8,7 +8,9 @@ import {
   BanIcon,
   CircleCheckIcon,
   CircleDashedIcon,
+  EllipsisIcon,
   LaptopIcon,
+  PinIcon,
   RefreshCcwIcon,
   ServerCrashIcon,
   TriangleAlertIcon,
@@ -27,6 +29,12 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import { Badge } from "@/components/ui/badge";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import { Button } from "@/components/ui/button";
 import {
   Card,
@@ -37,11 +45,13 @@ import {
 } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Spinner } from "@/components/ui/spinner";
+import type { UseDhcpSettingsReturn } from "@/hooks/use-dhcp-settings";
 import type { UseLanClientsReturn } from "@/hooks/use-lan-clients";
 import { resolveErrorMessage } from "@/lib/i18n/resolve-error";
 import type { LanClient } from "@/types/lan-clients";
 
 import { ipSortKey } from "./address";
+import { ReserveDialog } from "./reserve-dialog";
 import {
   CARD_DESC,
   CARD_PAD,
@@ -52,6 +62,7 @@ import {
   FOOT,
   SKELETON,
 } from "./shapes";
+import { shortVendor } from "./vendor";
 
 // =============================================================================
 // DevicesCard — who is on the LAN, and an internet block per device
@@ -65,6 +76,15 @@ import {
 // Block button — the router refuses that too — and says why with a chip.
 //
 // A blocked device stays listed while offline, so it can always be unblocked.
+//
+// Under the name: the manufacturer (from the MAC's vendor prefix, looked up by
+// the router and cached) or "Private address" for a randomised MAC, which has
+// no manufacturer. A device with no hostname is titled by its manufacturer.
+//
+// The row menu (⋯) holds the address reservation: reserve, change, remove. A
+// reservation is a fact about the device, so it shows as an info chip; when the
+// device still holds a different address, the lease note says the reserved one
+// applies when it reconnects.
 // =============================================================================
 
 const K = "devices.list";
@@ -85,16 +105,25 @@ function byAddress(a: LanClient, b: LanClient) {
 
 export interface DevicesCardProps {
   clients: UseLanClientsReturn;
+  dhcp: UseDhcpSettingsReturn;
 }
 
-export function DevicesCard({ clients }: DevicesCardProps) {
+export function DevicesCard({ clients, dhcp }: DevicesCardProps) {
   const { t } = useTranslation("local-network");
   const { status, isLoading, readFailed, pendingMac, setBlocked, refresh } = clients;
   const [confirm, setConfirm] = useState<LanClient | null>(null);
+  const [reserving, setReserving] = useState<LanClient | null>(null);
 
+  /** The row title: hostname, else "<Brand> device", else null (unnamed). */
+  const titleOf = useCallback(
+    (device: LanClient) =>
+      device.hostname ||
+      (device.vendor ? t(`${K}.vendor_device`, { vendor: shortVendor(device.vendor) }) : null),
+    [t],
+  );
   const nameOf = useCallback(
-    (device: LanClient) => device.hostname || device.ip || device.mac,
-    [],
+    (device: LanClient) => titleOf(device) || device.ip || device.mac,
+    [titleOf],
   );
 
   const groups = useMemo(() => {
@@ -193,13 +222,25 @@ export function DevicesCard({ clients }: DevicesCardProps) {
                   {group.items.map((device) => {
                     const busy = pendingMac === device.mac;
                     const lease = remainingLease(device.lease_expires, status?.now ?? 0, t);
+                    const title = titleOf(device);
+                    const pendingAddress =
+                      device.reserved_ip !== null && device.ip !== "" && device.reserved_ip !== device.ip;
                     return (
                       <li key={device.mac} className={DEVICE.ROW}>
                         <div className={DEVICE.ID}>
-                          <span className={device.hostname ? DEVICE.NAME : DEVICE.NAME_UNKNOWN}>
-                            {device.hostname || t(`${K}.unnamed`)}
+                          <span className={title ? DEVICE.NAME : DEVICE.NAME_UNKNOWN}>
+                            {title || t(`${K}.unnamed`)}
                           </span>
-                          <span className={DEVICE.MAC}>{device.mac}</span>
+                          <span className={DEVICE.SUB}>
+                            {device.vendor ? (
+                              <span className={DEVICE.VENDOR} title={device.vendor}>
+                                {shortVendor(device.vendor)} ·
+                              </span>
+                            ) : device.private_mac ? (
+                              <span className={DEVICE.VENDOR}>{t(`${K}.private_mac`)} ·</span>
+                            ) : null}
+                            <span className={DEVICE.MAC}>{device.mac}</span>
+                          </span>
                         </div>
 
                         <span className={DEVICE.IP}>{device.ip || "—"}</span>
@@ -222,13 +263,25 @@ export function DevicesCard({ clients }: DevicesCardProps) {
                               {t(`${K}.chip.blocked`)}
                             </Badge>
                           ) : null}
+                          {device.reserved_ip !== null ? (
+                            <Badge variant="info">
+                              <PinIcon className="size-3" aria-hidden="true" />
+                              {t(`${K}.chip.reserved`)}
+                            </Badge>
+                          ) : null}
                           {device.self ? (
                             <Badge variant="info">
                               <LaptopIcon className="size-3" aria-hidden="true" />
                               {t(`${K}.chip.self`)}
                             </Badge>
                           ) : null}
-                          {lease !== null ? <span className={DEVICE.LEASE}>{lease}</span> : null}
+                          {pendingAddress ? (
+                            <span className={DEVICE.LEASE}>
+                              {t(`${K}.reserved_pending`, { ip: device.reserved_ip })}
+                            </span>
+                          ) : lease !== null ? (
+                            <span className={DEVICE.LEASE}>{lease}</span>
+                          ) : null}
                         </div>
 
                         <div className={DEVICE.ACTION}>
@@ -258,6 +311,24 @@ export function DevicesCard({ clients }: DevicesCardProps) {
                               {t(`${K}.block`)}
                             </Button>
                           )}
+                          <DropdownMenu>
+                            <DropdownMenuTrigger asChild>
+                              <Button
+                                type="button"
+                                variant="ghost"
+                                size="icon-sm"
+                                aria-label={t(`${K}.menu_aria`, { name: nameOf(device) })}
+                              >
+                                <EllipsisIcon className="size-4" aria-hidden="true" />
+                              </Button>
+                            </DropdownMenuTrigger>
+                            <DropdownMenuContent align="end">
+                              <DropdownMenuItem onClick={() => setReserving(device)}>
+                                <PinIcon className="size-4" aria-hidden="true" />
+                                {t(device.reserved_ip !== null ? `${K}.menu_change_reservation` : `${K}.menu_reserve`)}
+                              </DropdownMenuItem>
+                            </DropdownMenuContent>
+                          </DropdownMenu>
                         </div>
                       </li>
                     );
@@ -268,6 +339,14 @@ export function DevicesCard({ clients }: DevicesCardProps) {
           </div>
         )}
       </CardContent>
+
+      <ReserveDialog
+        device={reserving}
+        displayName={reserving ? nameOf(reserving) : ""}
+        dhcp={dhcp}
+        onOpenChange={(open) => !open && setReserving(null)}
+        onChanged={refresh}
+      />
 
       <AlertDialog open={confirm !== null} onOpenChange={(open) => !open && setConfirm(null)}>
         <AlertDialogContent>

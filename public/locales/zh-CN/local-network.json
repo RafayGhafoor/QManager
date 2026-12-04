@@ -741,7 +741,8 @@
         "online": "在线",
         "offline": "离线",
         "blocked": "禁止上网",
-        "self": "本设备"
+        "self": "本设备",
+        "reserved": "已保留"
       },
       "lease_minutes_one": "租期剩余 {{count}} 分钟",
       "lease_minutes_other": "租期剩余 {{count}} 分钟",
@@ -764,7 +765,13 @@
       "empty_title": "暂无设备",
       "empty_body": "设备加入网络后会显示在这里。",
       "error_title": "无法加载设备",
-      "error_body": "路由器没有响应，请稍后再试。"
+      "error_body": "路由器没有响应，请稍后再试。",
+      "vendor_device": "{{vendor}} 设备",
+      "private_mac": "私有地址",
+      "reserved_pending": "重新连接后获得 {{ip}}",
+      "menu_aria": "{{name}} 的更多操作",
+      "menu_reserve": "保留 IP 地址",
+      "menu_change_reservation": "更改保留地址"
     },
     "dhcp": {
       "title": "DHCP 服务器",
@@ -814,6 +821,24 @@
       "toast_save_failed": "无法应用 DHCP 设置。",
       "error_title": "无法加载 DHCP 设置",
       "error_body": "路由器没有响应，请稍后再试。"
+    },
+    "reserve": {
+      "title": "为 {{name}} 保留地址",
+      "title_edit": "{{name}} 的保留地址",
+      "description": "此设备将始终获得同一地址。更改会在设备重新连接或续租时生效。",
+      "ip_label": "IP 地址",
+      "ip_hint": "对应 {{mac}}",
+      "ip_invalid": "请使用网络内的空闲地址。",
+      "name_label": "名称（可选）",
+      "name_hint": "字母、数字和连字符。",
+      "name_invalid": "只能使用字母、数字和连字符，最多 63 个。",
+      "blocked_busy": "DNS 故障转移正在进行中，请几分钟后再试。",
+      "remove": "移除保留",
+      "save": "保存",
+      "toast_saved": "{{name}} 将始终获得 {{ip}}。",
+      "toast_failed": "无法为 {{name}} 保留地址。",
+      "toast_removed": "已移除 {{name}} 的保留地址。",
+      "toast_remove_failed": "无法移除 {{name}} 的保留地址。"
     }
   }
 }

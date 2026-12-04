@@ -717,7 +717,8 @@
         "online": "Online",
         "offline": "Offline",
         "blocked": "Senza internet",
-        "self": "Questo dispositivo"
+        "self": "Questo dispositivo",
+        "reserved": "Riservato"
       },
       "lease_minutes_one": "Lease: {{count}} min rimanente",
       "lease_minutes_other": "Lease: {{count}} min rimanenti",
@@ -740,7 +741,13 @@
       "empty_title": "Nessun dispositivo",
       "empty_body": "I dispositivi compaiono qui quando si collegano alla rete.",
       "error_title": "Impossibile caricare i dispositivi",
-      "error_body": "Il router non ha risposto. Riprova tra poco."
+      "error_body": "Il router non ha risposto. Riprova tra poco.",
+      "vendor_device": "Dispositivo {{vendor}}",
+      "private_mac": "Indirizzo privato",
+      "reserved_pending": "Riceverà {{ip}} alla riconnessione",
+      "menu_aria": "Altre azioni per {{name}}",
+      "menu_reserve": "Riserva indirizzo IP",
+      "menu_change_reservation": "Cambia indirizzo riservato"
     },
     "dhcp": {
       "title": "Server DHCP",
@@ -790,6 +797,24 @@
       "toast_save_failed": "Impossibile applicare le impostazioni DHCP.",
       "error_title": "Impossibile caricare le impostazioni DHCP",
       "error_body": "Il router non ha risposto. Riprova tra poco."
+    },
+    "reserve": {
+      "title": "Riserva un indirizzo per {{name}}",
+      "title_edit": "Indirizzo riservato per {{name}}",
+      "description": "Questo dispositivo riceve sempre lo stesso indirizzo. Una modifica vale alla riconnessione o al rinnovo del lease.",
+      "ip_label": "Indirizzo IP",
+      "ip_hint": "Per {{mac}}",
+      "ip_invalid": "Usa un indirizzo libero all'interno della rete.",
+      "name_label": "Nome (facoltativo)",
+      "name_hint": "Lettere, cifre e trattini.",
+      "name_invalid": "Usa solo lettere, cifre e trattini, fino a 63.",
+      "blocked_busy": "Il failover DNS è attivo. Riprova tra qualche minuto.",
+      "remove": "Rimuovi prenotazione",
+      "save": "Salva",
+      "toast_saved": "{{name}} riceverà sempre {{ip}}.",
+      "toast_failed": "Impossibile riservare un indirizzo per {{name}}.",
+      "toast_removed": "Prenotazione di {{name}} rimossa.",
+      "toast_remove_failed": "Impossibile rimuovere la prenotazione di {{name}}."
     }
   }
 }

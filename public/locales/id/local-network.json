@@ -715,7 +715,8 @@
         "online": "Online",
         "offline": "Offline",
         "blocked": "Tanpa internet",
-        "self": "Perangkat ini"
+        "self": "Perangkat ini",
+        "reserved": "Dicadangkan"
       },
       "lease_minutes_one": "Sewa tersisa {{count}} mnt",
       "lease_minutes_other": "Sewa tersisa {{count}} mnt",
@@ -738,7 +739,13 @@
       "empty_title": "Belum ada perangkat",
       "empty_body": "Perangkat muncul di sini setelah bergabung ke jaringan Anda.",
       "error_title": "Tidak dapat memuat perangkat",
-      "error_body": "Router tidak menjawab. Coba lagi sebentar lagi."
+      "error_body": "Router tidak menjawab. Coba lagi sebentar lagi.",
+      "vendor_device": "Perangkat {{vendor}}",
+      "private_mac": "Alamat pribadi",
+      "reserved_pending": "Mendapat {{ip}} saat terhubung ulang",
+      "menu_aria": "Tindakan lain untuk {{name}}",
+      "menu_reserve": "Cadangkan alamat IP",
+      "menu_change_reservation": "Ubah alamat cadangan"
     },
     "dhcp": {
       "title": "Server DHCP",
@@ -788,6 +795,24 @@
       "toast_save_failed": "Tidak dapat menerapkan pengaturan DHCP.",
       "error_title": "Tidak dapat memuat pengaturan DHCP",
       "error_body": "Router tidak menjawab. Coba lagi sebentar lagi."
+    },
+    "reserve": {
+      "title": "Cadangkan alamat untuk {{name}}",
+      "title_edit": "Alamat cadangan untuk {{name}}",
+      "description": "Perangkat ini selalu mendapat alamat yang sama. Perubahan berlaku saat perangkat terhubung ulang atau memperbarui sewa.",
+      "ip_label": "Alamat IP",
+      "ip_hint": "Untuk {{mac}}",
+      "ip_invalid": "Gunakan alamat kosong di dalam jaringan Anda.",
+      "name_label": "Nama (opsional)",
+      "name_hint": "Huruf, angka, dan tanda hubung.",
+      "name_invalid": "Gunakan hanya huruf, angka, dan tanda hubung, maksimal 63.",
+      "blocked_busy": "Failover DNS sedang aktif. Coba lagi dalam beberapa menit.",
+      "remove": "Hapus cadangan",
+      "save": "Simpan",
+      "toast_saved": "{{name}} akan selalu mendapat {{ip}}.",
+      "toast_failed": "Tidak dapat mencadangkan alamat untuk {{name}}.",
+      "toast_removed": "Cadangan untuk {{name}} dihapus.",
+      "toast_remove_failed": "Tidak dapat menghapus cadangan untuk {{name}}."
     }
   }
 }

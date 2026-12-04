@@ -715,7 +715,8 @@
         "online": "線上",
         "offline": "離線",
         "blocked": "禁止上網",
-        "self": "本裝置"
+        "self": "本裝置",
+        "reserved": "已保留"
       },
       "lease_minutes_one": "租期剩餘 {{count}} 分鐘",
       "lease_minutes_other": "租期剩餘 {{count}} 分鐘",
@@ -738,7 +739,13 @@
       "empty_title": "暫無裝置",
       "empty_body": "裝置加入網路後會顯示在這裡。",
       "error_title": "無法載入裝置",
-      "error_body": "路由器沒有回應，請稍後再試。"
+      "error_body": "路由器沒有回應，請稍後再試。",
+      "vendor_device": "{{vendor}} 裝置",
+      "private_mac": "私人位址",
+      "reserved_pending": "重新連線後取得 {{ip}}",
+      "menu_aria": "{{name}} 的更多動作",
+      "menu_reserve": "保留 IP 位址",
+      "menu_change_reservation": "變更保留位址"
     },
     "dhcp": {
       "title": "DHCP 伺服器",
@@ -788,6 +795,24 @@
       "toast_save_failed": "無法套用 DHCP 設定。",
       "error_title": "無法載入 DHCP 設定",
       "error_body": "路由器沒有回應，請稍後再試。"
+    },
+    "reserve": {
+      "title": "為 {{name}} 保留位址",
+      "title_edit": "{{name}} 的保留位址",
+      "description": "此裝置將始終取得同一位址。變更會在裝置重新連線或續租時生效。",
+      "ip_label": "IP 位址",
+      "ip_hint": "對應 {{mac}}",
+      "ip_invalid": "請使用網路內的可用位址。",
+      "name_label": "名稱（選填）",
+      "name_hint": "字母、數字和連字號。",
+      "name_invalid": "只能使用字母、數字和連字號，最多 63 個。",
+      "blocked_busy": "DNS 容錯移轉正在進行中，請幾分鐘後再試。",
+      "remove": "移除保留",
+      "save": "儲存",
+      "toast_saved": "{{name}} 將始終取得 {{ip}}。",
+      "toast_failed": "無法為 {{name}} 保留位址。",
+      "toast_removed": "已移除 {{name}} 的保留位址。",
+      "toast_remove_failed": "無法移除 {{name}} 的保留位址。"
     }
   }
 }

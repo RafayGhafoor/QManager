@@ -76,16 +76,19 @@ export const DEVICE = {
   GROUP_LABEL:
     "text-on-surface-variant px-1 pb-1 text-[0.6875rem] font-medium uppercase tracking-[0.06em] tabular-nums",
   LIST: "flex flex-col divide-y divide-outline-variant/40",
-  ROW: "grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 gap-y-1.5 px-1 py-3 @[44rem]/card:grid-cols-[minmax(0,1fr)_9.5rem_minmax(0,13rem)_7rem]",
+  ROW: "grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 gap-y-1.5 px-1 py-3 @[44rem]/card:grid-cols-[minmax(0,1fr)_9.5rem_minmax(0,15rem)_8.5rem]",
   ID: "flex min-w-0 flex-col gap-0.5",
   NAME: "truncate text-sm leading-5 font-medium",
   NAME_UNKNOWN: "truncate text-sm leading-5 font-medium text-on-surface-variant",
-  MAC: "truncate font-mono text-xs text-on-surface-variant",
+  /** The second identity line: manufacturer, then the MAC. */
+  SUB: "flex min-w-0 items-baseline gap-1.5 text-xs text-on-surface-variant",
+  VENDOR: "truncate",
+  MAC: "shrink-0 font-mono text-xs text-on-surface-variant",
   /** Narrow: its own line under the name. Wide: the second column. */
   IP: "col-span-2 font-mono text-[0.8125rem] tabular-nums @[44rem]/card:col-span-1",
   CHIPS: "col-span-2 flex flex-wrap items-center gap-1.5 @[44rem]/card:col-span-1",
   LEASE: "text-on-surface-variant text-xs tabular-nums",
-  ACTION: "col-start-2 row-start-1 flex justify-end @[44rem]/card:col-start-4",
+  ACTION: "col-start-2 row-start-1 flex items-center justify-end gap-1 @[44rem]/card:col-start-4",
 } as const;
 
 // -----------------------------------------------------------------------------
@@ -114,4 +117,17 @@ export const SKELETON = {
   DEVICE_NAME: "h-5 w-32 rounded-inline",
   DEVICE_MAC: "h-4 w-28 rounded-inline",
   DEVICE_BUTTON: "h-8 w-20 rounded-pill",
+} as const;
+
+// -----------------------------------------------------------------------------
+// The reserve dialog
+// -----------------------------------------------------------------------------
+
+export const RESERVE = {
+  FIELDS: "flex flex-col gap-4",
+  FIELD: "flex flex-col gap-1.5",
+  /** The address is an opaque string: the machine voice. */
+  INPUT_MONO: "font-mono text-[0.875rem]",
+  HINT: "text-on-surface-variant text-xs",
+  FOOTER: "gap-2",
 } as const;

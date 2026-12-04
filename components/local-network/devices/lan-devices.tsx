@@ -5,6 +5,7 @@ import { useTranslation } from "react-i18next";
 import { RefreshCcwIcon } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
+import { useDhcpSettings } from "@/hooks/use-dhcp-settings";
 import { useLanClients } from "@/hooks/use-lan-clients";
 import { staggerContainer, staggerItem } from "@/lib/motion";
 
@@ -24,6 +25,8 @@ import { PAGE_HEAD, PAGE_ROOT } from "./shapes";
 const LanDevicesComponent = () => {
   const { t } = useTranslation("local-network");
   const clients = useLanClients();
+  // One DHCP read for both cards: the devices card reserves addresses through it.
+  const dhcp = useDhcpSettings();
 
   return (
     <motion.div className={PAGE_ROOT} variants={staggerContainer} initial="hidden" animate="visible">
@@ -49,11 +52,11 @@ const LanDevicesComponent = () => {
       </motion.div>
 
       <motion.div variants={staggerItem}>
-        <DevicesCard clients={clients} />
+        <DevicesCard clients={clients} dhcp={dhcp} />
       </motion.div>
 
       <motion.div variants={staggerItem}>
-        <DhcpCard />
+        <DhcpCard dhcp={dhcp} />
       </motion.div>
     </motion.div>
   );

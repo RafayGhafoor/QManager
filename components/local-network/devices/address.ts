@@ -41,3 +41,15 @@ export function poolRange(
 export function ipSortKey(ip: string): number {
   return toInt(ip) ?? Number.MAX_SAFE_INTEGER;
 }
+
+/** True when `ip` is a usable host address in the LAN subnet (not the network
+ *  or broadcast address). Mirrors network/dhcp.sh's reservation check. */
+export function inSubnet(lanIp: string, prefix: number, ip: string): boolean {
+  const lan = toInt(lanIp);
+  const addr = toInt(ip);
+  if (lan === null || addr === null || !(prefix >= 1 && prefix <= 30)) return false;
+  const size = 2 ** (32 - prefix);
+  if (lan - (lan % size) !== addr - (addr % size)) return false;
+  const offset = addr % size;
+  return offset >= 1 && offset <= size - 2;
+}
