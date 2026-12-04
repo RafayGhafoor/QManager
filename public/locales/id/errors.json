@@ -238,5 +238,11 @@
   "block_router": "Alamat itu milik router",
   "block_list_full": "Daftar blokir sudah penuh",
   "block_apply_failed": "Firewall tidak menerapkan perubahan",
-  "network_error": "Tidak dapat menjangkau router. Periksa koneksi lalu coba lagi."
+  "network_error": "Tidak dapat menjangkau router. Periksa koneksi lalu coba lagi.",
+  "reserve_ip_invalid": "Alamat harus berada di dalam jaringan Anda",
+  "reserve_ip_router": "Alamat itu milik router",
+  "reserve_ip_in_use": "Perangkat lain sedang memakai alamat itu",
+  "reserve_ip_taken": "Alamat itu sudah dicadangkan untuk perangkat lain",
+  "reserve_name_invalid": "Nama hanya boleh berisi huruf, angka, dan tanda hubung",
+  "reserve_shared": "Cadangan ini juga mencakup perangkat lain. Ubah di pengaturan DHCP router."
 }

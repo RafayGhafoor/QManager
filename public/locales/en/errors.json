@@ -243,5 +243,11 @@
   "block_router": "That address belongs to the router",
   "block_list_full": "The block list is full",
   "block_apply_failed": "The firewall did not apply the change",
-  "network_error": "Couldn't reach the router. Check the connection and try again."
+  "network_error": "Couldn't reach the router. Check the connection and try again.",
+  "reserve_ip_invalid": "The address must be inside your network",
+  "reserve_ip_router": "That address belongs to the router",
+  "reserve_ip_in_use": "Another device is using that address",
+  "reserve_ip_taken": "That address is already reserved for another device",
+  "reserve_name_invalid": "Names may use letters, digits and hyphens only",
+  "reserve_shared": "This reservation also covers other devices. Edit it in the router's DHCP settings."
 }

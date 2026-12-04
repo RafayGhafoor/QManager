@@ -243,5 +243,11 @@
   "block_router": "该地址属于路由器本身",
   "block_list_full": "屏蔽列表已满",
   "block_apply_failed": "防火墙未能应用此更改",
-  "network_error": "无法连接到路由器，请检查连接后重试。"
+  "network_error": "无法连接到路由器，请检查连接后重试。",
+  "reserve_ip_invalid": "地址必须位于您的网络内",
+  "reserve_ip_router": "该地址属于路由器本身",
+  "reserve_ip_in_use": "另一台设备正在使用该地址",
+  "reserve_ip_taken": "该地址已为另一台设备保留",
+  "reserve_name_invalid": "名称只能使用字母、数字和连字符",
+  "reserve_shared": "此保留同时涵盖其他设备，请在路由器的 DHCP 设置中编辑。"
 }

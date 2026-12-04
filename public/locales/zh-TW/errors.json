@@ -238,5 +238,11 @@
   "block_router": "此位址屬於路由器本身",
   "block_list_full": "封鎖清單已滿",
   "block_apply_failed": "防火牆未能套用此變更",
-  "network_error": "無法連線到路由器，請檢查連線後再試一次。"
+  "network_error": "無法連線到路由器，請檢查連線後再試一次。",
+  "reserve_ip_invalid": "位址必須位於您的網路內",
+  "reserve_ip_router": "此位址屬於路由器本身",
+  "reserve_ip_in_use": "另一台裝置正在使用此位址",
+  "reserve_ip_taken": "此位址已為另一台裝置保留",
+  "reserve_name_invalid": "名稱只能使用字母、數字和連字號",
+  "reserve_shared": "此保留同時涵蓋其他裝置，請在路由器的 DHCP 設定中編輯。"
 }

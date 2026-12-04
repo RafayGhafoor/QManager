@@ -238,5 +238,11 @@
   "block_router": "Questo indirizzo appartiene al router",
   "block_list_full": "L'elenco dei blocchi è pieno",
   "block_apply_failed": "Il firewall non ha applicato la modifica",
-  "network_error": "Impossibile raggiungere il router. Controlla la connessione e riprova."
+  "network_error": "Impossibile raggiungere il router. Controlla la connessione e riprova.",
+  "reserve_ip_invalid": "L'indirizzo deve essere all'interno della rete",
+  "reserve_ip_router": "Questo indirizzo appartiene al router",
+  "reserve_ip_in_use": "Un altro dispositivo sta usando questo indirizzo",
+  "reserve_ip_taken": "Questo indirizzo è già riservato a un altro dispositivo",
+  "reserve_name_invalid": "I nomi possono contenere solo lettere, cifre e trattini",
+  "reserve_shared": "Questa prenotazione riguarda anche altri dispositivi. Modificala nelle impostazioni DHCP del router."
 }
