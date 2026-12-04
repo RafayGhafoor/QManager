@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { startVisibleInterval } from "@/lib/visible-interval";
 import { authFetch } from "@/lib/auth-fetch";
 import { resolveErrorMessage } from "@/lib/i18n/resolve-error";
 import type {
@@ -142,11 +143,10 @@ export function useDataUsed(): UseDataUsedReturn {
 
   useEffect(() => {
     mountedRef.current = true;
-    void fetchData();
-    const id = window.setInterval(() => void fetchData(), POLL_MS);
+    const stop = startVisibleInterval(fetchData, POLL_MS);
     return () => {
       mountedRef.current = false;
-      window.clearInterval(id);
+      stop();
     };
   }, [fetchData]);
 

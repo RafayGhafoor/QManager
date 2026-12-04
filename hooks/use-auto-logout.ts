@@ -2,6 +2,7 @@
 
 import { useEffect, useRef } from "react";
 import { authFetch } from "@/lib/auth-fetch";
+import { startVisibleInterval } from "@/lib/visible-interval";
 import { isRebooting } from "@/lib/reboot";
 import {
   evaluateConnection,
@@ -25,7 +26,8 @@ function clearSessionCookie() {
 }
 
 /**
- * Polls auth/check.sh every POLL_INTERVAL_MS while the dashboard is mounted.
+ * Polls auth/check.sh every POLL_INTERVAL_MS while the dashboard is mounted
+ * and the tab is visible.
  *
  * check.sh skips auth and always answers HTTP 200 with {authenticated:bool},
  * so this poller must inspect BOTH the transport and the body:
@@ -103,13 +105,16 @@ export function useAutoLogout() {
       }
     };
 
-    const id = setInterval(() => {
-      if (!cancelled) void tick();
-    }, POLL_INTERVAL_MS);
+    // Hidden tabs do not poll (known-issues 15); coming back checks at once,
+    // and the offline threshold still needs consecutive misses from there.
+    const stop = startVisibleInterval(
+      () => (cancelled ? undefined : tick()),
+      POLL_INTERVAL_MS,
+    );
 
     return () => {
       cancelled = true;
-      clearInterval(id);
+      stop();
     };
   }, []);
 }

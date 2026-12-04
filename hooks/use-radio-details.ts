@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useEffect, useCallback, useRef } from "react";
+import { startVisibleInterval } from "@/lib/visible-interval";
 import { authFetch } from "@/lib/auth-fetch";
 import type {
   RadioDetails,
@@ -91,7 +92,6 @@ export function useRadioDetails(
 
   // Track mount state so we never setState after unmount.
   const mountedRef = useRef(true);
-  const intervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
 
   const fetchDetails = useCallback(async () => {
     try {
@@ -143,15 +143,11 @@ export function useRadioDetails(
       };
     }
 
-    fetchDetails();
-    intervalRef.current = setInterval(fetchDetails, pollInterval);
+    const stop = startVisibleInterval(fetchDetails, pollInterval);
 
     return () => {
       mountedRef.current = false;
-      if (intervalRef.current) {
-        clearInterval(intervalRef.current);
-        intervalRef.current = null;
-      }
+      stop();
     };
   }, [fetchDetails, pollInterval, enabled]);
 

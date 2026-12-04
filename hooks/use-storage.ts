@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import { startVisibleInterval } from "@/lib/visible-interval";
 import { authFetch } from "@/lib/auth-fetch";
 import type { StorageResponse } from "@/types/data-used";
 import type { StorageInstall, StorageInstallResponse } from "@/types/storage";
@@ -64,11 +65,10 @@ export function useStorage(): UseStorageReturn {
 
   useEffect(() => {
     mountedRef.current = true;
-    void fetchData();
-    const id = window.setInterval(() => void fetchData(), POLL_MS);
+    const stop = startVisibleInterval(fetchData, POLL_MS);
     return () => {
       mountedRef.current = false;
-      window.clearInterval(id);
+      stop();
     };
   }, [fetchData]);
 

@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useEffect, useCallback, useRef } from "react";
+import { startVisibleInterval } from "@/lib/visible-interval";
 import { authFetch } from "@/lib/auth-fetch";
 import type { NetworkEvent } from "@/types/modem-status";
 
@@ -58,7 +59,6 @@ export function useRecentActivities(
   const [error, setError] = useState<string | null>(null);
 
   const mountedRef = useRef(true);
-  const intervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const hasLoadedOnce = useRef(false);
 
   const fetchEvents = useCallback(async () => {
@@ -105,25 +105,17 @@ export function useRecentActivities(
       };
     }
 
-    fetchEvents();
-    intervalRef.current = setInterval(fetchEvents, pollInterval);
+    const stop = startVisibleInterval(fetchEvents, pollInterval);
 
     return () => {
       mountedRef.current = false;
-      if (intervalRef.current) {
-        clearInterval(intervalRef.current);
-        intervalRef.current = null;
-      }
+      stop();
     };
   }, [fetchEvents, pollInterval, enabled]);
 
   const refresh = useCallback(() => {
-    if (intervalRef.current) {
-      clearInterval(intervalRef.current);
-    }
-    fetchEvents();
-    intervalRef.current = setInterval(fetchEvents, pollInterval);
-  }, [fetchEvents, pollInterval]);
+    void fetchEvents();
+  }, [fetchEvents]);
 
   return { events, isLoading, isRefreshing, error, refresh };
 }
