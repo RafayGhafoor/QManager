@@ -4,10 +4,15 @@
 # lan_clients.sh -- CGI Endpoint: LAN devices + internet block list
 # =============================================================================
 # GET  -> {success, now, block_active, devices: [{mac, ip, hostname, online,
-#          lease_expires, blocked, self}]}
+#          lease_expires, blocked, self, reserved_ip, vendor, private_mac}]}
 #   Merged from the DHCP lease file (names, expiry), the LAN ARP table (online,
-#   static-IP devices), static host entries (names) and the block list (so a
-#   blocked device that is offline can still be unblocked). Deduped by MAC.
+#   static-IP devices), DHCP host sections (reservations and their names) and
+#   the block list (so a blocked device that is offline can still be
+#   unblocked). Deduped by MAC.
+#   `vendor` comes from the prefix cache qmanager_mac_vendor fills; a prefix not
+#   cached yet starts that worker in the background and reads null until the
+#   next poll. `private_mac` = a randomised (locally administered) MAC, which
+#   has no vendor and is never looked up.
 #   `online` = a complete ARP entry on the LAN bridge (it can lag a device
 #   leaving by a few minutes). `self` = the device this request came from.
 # POST <- {action: "block"|"unblock", mac: "aa:bb:cc:dd:ee:ff"}
@@ -28,6 +33,8 @@ LAN_BLOCK_LIB="/usr/lib/qmanager/lan_block.sh"
     exit 0
 }
 LAN_DEV=$(lan_block_lan_device)
+VENDOR_CACHE=/usrdata/qmanager/mac_vendors.tsv
+VENDOR_REQ=/tmp/qmanager_mac_vendor.req
 
 lease_file() {
     local f
@@ -67,17 +74,36 @@ emit_devices() {
         awk '{ print "L", tolower($2), $3, $4, $1 }' "$(lease_file)" 2>/dev/null
         awk -v dev="$LAN_DEV" 'NR > 1 && $6 == dev && $4 != "00:00:00:00:00:00" {
             print "A", tolower($4), $1, ($3 == "0x2" ? "1" : "0") }' /proc/net/arp 2>/dev/null
+        # host sections only (a `domain` section also has name/ip); a value
+        # keeps its dots, and a mac option may list several MACs
         uci -q show dhcp 2>/dev/null | awk -F'[.=]' -v q="'" '
-            $3 == "mac"  { gsub(q, "", $4); m[$2] = tolower($4) }
-            $3 == "name" { gsub(q, "", $4); n[$2] = $4 }
-            END { for (k in m) if (n[k] != "") print "H", m[k], n[k] }'
+            NF == 3 && $3 == "host" { h[$2] = 1; next }
+            $3 == "mac" || $3 == "name" || $3 == "ip" {
+                v = $0; sub(/^[^=]*=/, "", v); gsub(q, "", v)
+                if ($3 == "mac") m[$2] = tolower(v); else if ($3 == "name") n[$2] = v; else a[$2] = v
+            }
+            END {
+                for (k in m) {
+                    if (!(k in h)) continue
+                    c = split(m[k], mm, " ")
+                    for (i = 1; i <= c; i++)
+                        print "H", mm[i], (a[k] == "" ? "-" : a[k]), (n[k] == "" ? "-" : n[k])
+                }
+            }'
         lan_block_list | awk '{ print "B", $1 }'
-    } | awk -v now="$now" -v self="$self" -v active="$active" '
+    } | awk -v now="$now" -v self="$self" -v active="$active" \
+            -v vc="$VENDOR_CACHE" -v vreq="$VENDOR_REQ.$$" '
         function esc(s) {
             gsub(/\\/, "\\\\", s); gsub(/"/, "\\\"", s)
             gsub(/[[:cntrl:]]/, "", s)
             return s
         }
+        BEGIN {
+            while ((getline l < vc) > 0) {
+                split(l, p, "\t"); vend[p[1]] = (p[2] == "-" ? "" : p[2]); known[p[1]] = 1
+            }
+        }
+        function priv(mac) { return substr(mac, 2, 1) ~ /[26ae]/ }
         function seen(mac) {
             if (!(mac in idx)) { idx[mac] = ++n; order[n] = mac }
         }
@@ -92,22 +118,46 @@ emit_devices() {
             if (!($2 in ip) || ip[$2] == "") ip[$2] = $3
             if ($4 == "1") on[$2] = 1
         }
-        $1 == "H" { seen($2); if (!($2 in host)) host[$2] = $3 }
+        # a name set on the reservation was chosen by the operator: it wins
+        $1 == "H" {
+            seen($2)
+            if ($3 != "-") res[$2] = $3
+            if ($4 != "-") host[$2] = $4
+        }
         $1 == "B" { seen($2); blk[$2] = 1 }
         END {
             printf "{\"success\":true,\"now\":%d,\"block_active\":%s,\"devices\":[", now, active
             for (i = 1; i <= n; i++) {
                 m = order[i]
+                oui = substr(m, 1, 8)
+                p = priv(m)
+                if (!p) {
+                    print ((oui in known) ? "P " : "M ") oui > vreq
+                    if (!(oui in known)) want = 1
+                }
+                if (ip[m] == "" && (m in res)) ip[m] = res[m]
                 if (i > 1) printf ","
-                printf "{\"mac\":\"%s\",\"ip\":\"%s\",\"hostname\":\"%s\",\"online\":%s,\"lease_expires\":%s,\"blocked\":%s,\"self\":%s}", \
+                printf "{\"mac\":\"%s\",\"ip\":\"%s\",\"hostname\":\"%s\",\"online\":%s,\"lease_expires\":%s,\"blocked\":%s,\"self\":%s,\"reserved_ip\":%s,\"vendor\":%s,\"private_mac\":%s}", \
                     m, esc(ip[m]), esc(host[m]), \
                     (m in on) ? "true" : "false", \
                     (lexp[m] ~ /^[0-9]+$/ && lexp[m] > 0) ? lexp[m] : "null", \
                     (m in blk) ? "true" : "false", \
-                    (m == self) ? "true" : "false"
+                    (m == self) ? "true" : "false", \
+                    (m in res) ? "\"" esc(res[m]) "\"" : "null", \
+                    (!p && vend[oui] != "") ? "\"" esc(vend[oui]) "\"" : "null", \
+                    p ? "true" : "false"
             }
             printf "]}\n"
+            close(vreq)
+            if (want) print "want" > (vreq ".want")
         }'
+    # A prefix the cache has never seen: resolve it in the background, outside
+    # this request. The worker is a flock singleton, so overlapping polls are fine.
+    if [ -e "$VENDOR_REQ.$$.want" ]; then
+        mv -f "$VENDOR_REQ.$$" "$VENDOR_REQ" 2>/dev/null
+        ( /usr/bin/qmanager_mac_vendor "$VENDOR_REQ" & ) </dev/null >/dev/null 2>&1
+    fi
+    rm -f "$VENDOR_REQ.$$" "$VENDOR_REQ.$$.want"
 }
 
 if [ "$REQUEST_METHOD" = "GET" ]; then

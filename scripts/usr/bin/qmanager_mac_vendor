@@ -1,0 +1,103 @@
+#!/bin/sh
+# =============================================================================
+# qmanager_mac_vendor -- resolve MAC vendor prefixes (OUI) to manufacturer names
+# =============================================================================
+# One-shot worker, started in the background by network/lan_clients.sh when the
+# device list holds a prefix the cache has never seen. Never runs in a request.
+#
+#   qmanager_mac_vendor <request-file>
+#     request lines: "M <oui>" look up and mark present, "P <oui>" mark present
+#
+# PRIVACY: only the 3-byte vendor prefix (e.g. 9c:58:84) leaves the router, never
+# a full MAC. Randomised ("private", locally administered) MACs have no vendor
+# and are never sent; the CGI does not even ask for them.
+#
+# Cache: /usrdata/qmanager/mac_vendors.tsv, one line per prefix:
+#   <oui>\t<vendor or ->\t<fetched epoch>\t<last seen epoch>
+# "-" = the service knows no vendor (kept 30 days, then asked again). Capped at
+# 128 prefixes, evicting the ones seen longest ago. Rewritten only when a lookup
+# ran, so a quiet LAN writes no flash.
+#
+# Limits: api.macvendors.com allows 1 request/s and 1000/day without a key. At
+# most 20 lookups per run, 1 s apart; HTTP 429 ends the run; any other failure
+# (no WAN, DNS, TLS) holds further runs off for 10 minutes.
+#
+# Off switch: uci set quecmanager.lan_devices.vendor_lookup=0
+# =============================================================================
+
+CACHE=/usrdata/qmanager/mac_vendors.tsv
+LOCK=/tmp/qmanager_mac_vendor.lock
+FAIL=/tmp/qmanager_mac_vendor.fail
+API=https://api.macvendors.com
+MAX=128
+PER_RUN=20
+NEG_TTL=2592000
+FAIL_HOLD=600
+
+[ "$(uci -q get quecmanager.lan_devices.vendor_lookup)" = "0" ] && exit 0
+[ -r "$1" ] || exit 0
+
+exec 9>"$LOCK"
+flock -n 9 || exit 0
+
+now=$(date +%s)
+# A clock still at 1970 would stamp every entry as ancient.
+[ "$now" -gt 1700000000 ] || exit 0
+if [ -e "$FAIL" ] && [ $((now - $(date -r "$FAIL" +%s))) -lt "$FAIL_HOLD" ]; then
+    exit 0
+fi
+
+work=/tmp/qmanager_mac_vendor.$$
+mkdir -p "$work" || exit 0
+trap 'rm -rf "$work"' EXIT INT TERM
+cp "$1" "$work/req" 2>/dev/null || exit 0
+[ -f "$CACHE" ] || : > "$CACHE"
+
+# Prefixes still missing after a possible concurrent run filled some in.
+awk -v cf="$CACHE" '
+    BEGIN { while ((getline l < cf) > 0) { split(l, p, "\t"); have[p[1]] = 1 } }
+    $1 == "M" && $2 ~ /^[0-9a-f][0-9a-f]:[0-9a-f][0-9a-f]:[0-9a-f][0-9a-f]$/ && !($2 in have) && !s[$2]++ { print $2 }
+' "$work/req" | head -n "$PER_RUN" > "$work/missing"
+[ -s "$work/missing" ] || exit 0
+
+: > "$work/new"
+n=0
+while read -r oui; do
+    [ "$n" -gt 0 ] && sleep 1
+    n=$((n + 1))
+    out=$(curl -s -m 8 -w '\n%{http_code}' "$API/$oui" 2>/dev/null)
+    code=$(printf '%s\n' "$out" | tail -n 1)
+    body=$(printf '%s\n' "$out" | sed '$d')
+    case "$code" in
+        200)
+            v=$(printf '%s' "$body" | tr '\t\r\n' '   ' | sed 's/[[:space:]][[:space:]]*/ /g; s/^ //; s/ $//' | cut -c1-64)
+            [ -n "$v" ] || v="-"
+            ;;
+        404) v="-" ;;
+        429) break ;;
+        *) touch "$FAIL"; break ;;
+    esac
+    printf '%s\t%s\t%s\t%s\n' "$oui" "$v" "$now" "$now" >> "$work/new"
+done < "$work/missing"
+
+[ -s "$work/new" ] || exit 0
+
+# Merge: new answers win; prefixes on the LAN now get last-seen = now; expired
+# negatives drop; keep the MAX most recently seen.
+awk -F'\t' -v OFS='\t' -v now="$now" -v ttl="$NEG_TTL" -v req="$work/req" '
+    BEGIN { while ((getline l < req) > 0) { split(l, p, " "); present[p[2]] = 1 } }
+    FILENAME == ARGV[1] { v[$1] = $2; f[$1] = $3; s[$1] = $4; next }
+    !($1 in v) { v[$1] = $2; f[$1] = $3; s[$1] = $4 }
+    END {
+        for (k in v) {
+            if (k in present) s[k] = now
+            if (v[k] == "-" && now - f[k] > ttl) continue
+            print k, v[k], f[k], s[k]
+        }
+    }
+' "$work/new" "$CACHE" | sort -t "$(printf '\t')" -k4,4nr | head -n "$MAX" > "$work/cache"
+
+# Same filesystem as the cache, so the rename is atomic.
+cp "$work/cache" "$CACHE.tmp" && mv "$CACHE.tmp" "$CACHE"
+logger -t qmanager_mac_vendor "looked up $(wc -l < "$work/new") vendor prefix(es); cache $(wc -l < "$CACHE")"
+exit 0

@@ -797,6 +797,10 @@ remove_config() {
         rm -rf /usrdata/qmanager/sites
         info "Removed Sites monitor history"
     fi
+    # MAC vendor-name cache (Devices page). DHCP reservations are the
+    # user's own dhcp host entries and stay.
+    rm -f /usrdata/qmanager/mac_vendors.tsv /usrdata/qmanager/mac_vendors.tsv.tmp \
+        /tmp/qmanager_mac_vendor.lock /tmp/qmanager_mac_vendor.fail /tmp/qmanager_mac_vendor.req
     # Cell history day files (poller-written; the CGI only reads them).
     if [ -d /usrdata/qmanager/cell_history ]; then
         rm -rf /usrdata/qmanager/cell_history
