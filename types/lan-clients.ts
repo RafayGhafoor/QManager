@@ -23,6 +23,16 @@ export interface DhcpStatus extends DhcpSettings {
   max_end: number;
   /** True while DNS failover holds unsaved DHCP changes: saving is refused. */
   busy: boolean;
+  /** Fixed addresses handed to one device each. */
+  reservations: DhcpReservation[];
+}
+
+/** A DHCP reservation: this MAC always gets this address. */
+export interface DhcpReservation {
+  mac: string;
+  ip: string;
+  /** "" when the reservation sets no name. */
+  name: string;
 }
 
 /** One device on the LAN, merged from leases, ARP, static hosts and the block list. */
@@ -40,6 +50,13 @@ export interface LanClient {
   blocked: boolean;
   /** The device this page is being viewed from. */
   self: boolean;
+  /** The address reserved for this device, or null. It may differ from `ip`
+   *  until the device renews its lease or reconnects. */
+  reserved_ip: string | null;
+  /** Manufacturer from the MAC's vendor prefix; null until looked up, or unknown. */
+  vendor: string | null;
+  /** A randomised ("private") MAC: it carries no manufacturer. */
+  private_mac: boolean;
 }
 
 export interface LanClientsStatus {

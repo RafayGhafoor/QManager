@@ -9,7 +9,8 @@ import type { DhcpSettings, DhcpStatus } from "@/types/lan-clients";
 // useDhcpSettings — read and save the LAN DHCP server (network/dhcp.sh)
 // =============================================================================
 // Read once on mount and on refresh; no polling (the settings only change when
-// someone saves them). A save returns the re-read state, which re-bases the page.
+// someone saves them). Every POST (settings, reserve, unreserve) returns the
+// re-read state, which re-bases the page.
 // =============================================================================
 
 const ENDPOINT = "/cgi-bin/quecmanager/network/dhcp.sh";
@@ -24,6 +25,10 @@ export interface UseDhcpSettingsReturn {
   /** The last read failed (no translated text: the card owns its copy). */
   readFailed: boolean;
   save: (settings: DhcpSettings) => Promise<MutationResult>;
+  /** Give `mac` a fixed address (and optionally a name). */
+  reserve: (mac: string, ip: string, name: string) => Promise<MutationResult>;
+  /** Remove the fixed address for `mac`. */
+  unreserve: (mac: string) => Promise<MutationResult>;
   refresh: () => void;
 }
 
@@ -61,13 +66,13 @@ export function useDhcpSettings(): UseDhcpSettingsReturn {
     };
   }, [fetchStatus]);
 
-  const save = useCallback(async (settings: DhcpSettings): Promise<MutationResult> => {
+  const post = useCallback(async (body: object): Promise<MutationResult> => {
     setIsSaving(true);
     try {
       const resp = await authFetch(ENDPOINT, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(settings),
+        body: JSON.stringify(body),
       });
       if (!resp.ok) return TRANSPORT_FAILED;
       const json = await resp.json();
@@ -89,9 +94,19 @@ export function useDhcpSettings(): UseDhcpSettingsReturn {
     }
   }, []);
 
+  const save = useCallback((settings: DhcpSettings) => post(settings), [post]);
+  const reserve = useCallback(
+    (mac: string, ip: string, name: string) => post({ action: "reserve", mac, ip, name }),
+    [post],
+  );
+  const unreserve = useCallback(
+    (mac: string) => post({ action: "unreserve", mac }),
+    [post],
+  );
+
   const refresh = useCallback(() => {
     void fetchStatus();
   }, [fetchStatus]);
 
-  return { status, isLoading, isSaving, readFailed, save, refresh };
+  return { status, isLoading, isSaving, readFailed, save, reserve, unreserve, refresh };
 }
