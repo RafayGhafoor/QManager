@@ -135,16 +135,16 @@ if [ -z "$n_enabled" ] || [ -z "$n_start" ] || [ -z "$n_limit" ] || [ -z "$n_lea
     exit 0
 fi
 case "$n_start$n_limit" in
-    *[!0-9]*) cgi_error "invalid_range" "start and limit must be positive integers"; exit 0 ;;
+    *[!0-9]*) cgi_error "dhcp_invalid_pool" "start and limit must be positive integers"; exit 0 ;;
 esac
 MAX_END=$(( (1 << (32 - PREFIX)) - 2 ))
 if [ "$n_start" -lt 1 ] || [ "$n_limit" -lt 1 ] || [ $((n_start + n_limit - 1)) -gt "$MAX_END" ]; then
-    cgi_error "invalid_range" "the pool must fit inside the LAN subnet (offsets 1-$MAX_END)"
+    cgi_error "dhcp_invalid_pool" "the pool must fit inside the LAN subnet (offsets 1-$MAX_END)"
     exit 0
 fi
 mins=$(lease_minutes "$n_lease")
 if [ -z "$mins" ] || [ "$mins" -lt 2 ] || [ "$mins" -gt 10080 ]; then
-    cgi_error "invalid_leasetime" "lease time must be between 2m and 7d"
+    cgi_error "dhcp_invalid_leasetime" "lease time must be between 2m and 7d"
     exit 0
 fi
 

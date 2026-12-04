@@ -232,5 +232,16 @@
   "invalid_reset_day": "Choose a reset day from 1 to 28.",
   "nothing_to_set": "There is no quota change to save.",
   "ota_insufficient_space": "There is not enough free space on the modem to install the update. Free some space and try again.",
-  "sim_switch_failed": "The SIM could not be switched."
+  "sim_switch_failed": "The SIM could not be switched.",
+  "dhcp_busy": "DNS failover is active right now. Try again in a few minutes.",
+  "dhcp_invalid_pool": "The address pool must fit inside the LAN subnet",
+  "dhcp_invalid_leasetime": "Lease time must be between 2 minutes and 7 days",
+  "invalid_request": "The request is missing a required field",
+  "invalid_mac": "That is not a usable device MAC address",
+  "internal_error": "The router is missing a component this needs",
+  "block_self": "You can't block the device you're using",
+  "block_router": "That address belongs to the router",
+  "block_list_full": "The block list is full",
+  "block_apply_failed": "The firewall did not apply the change",
+  "network_error": "Couldn't reach the router. Check the connection and try again."
 }

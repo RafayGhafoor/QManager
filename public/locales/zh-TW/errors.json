@@ -227,5 +227,16 @@
   "invalid_reset_day": "請選擇 1 至 28 之間的重置日。",
   "nothing_to_set": "沒有可儲存的額度變更。",
   "ota_insufficient_space": "數據機的可用空間不足，無法安裝更新。請釋出空間後重試。",
-  "sim_switch_failed": "無法切換 SIM。"
+  "sim_switch_failed": "無法切換 SIM。",
+  "dhcp_busy": "DNS 容錯移轉正在進行中，請幾分鐘後再試。",
+  "dhcp_invalid_pool": "位址池必須位於 LAN 子網路內",
+  "dhcp_invalid_leasetime": "租期必須介於 2 分鐘到 7 天之間",
+  "invalid_request": "請求缺少必要欄位",
+  "invalid_mac": "這不是可用的裝置 MAC 位址",
+  "internal_error": "路由器缺少此功能所需的元件",
+  "block_self": "無法封鎖您正在使用的裝置",
+  "block_router": "此位址屬於路由器本身",
+  "block_list_full": "封鎖清單已滿",
+  "block_apply_failed": "防火牆未能套用此變更",
+  "network_error": "無法連線到路由器，請檢查連線後再試一次。"
 }

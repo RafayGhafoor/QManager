@@ -227,5 +227,16 @@
   "invalid_reset_day": "Scegli un giorno di azzeramento da 1 a 28.",
   "nothing_to_set": "Nessuna modifica della quota da salvare.",
   "ota_insufficient_space": "Non c'è abbastanza spazio libero sul modem per installare l'aggiornamento. Libera spazio e riprova.",
-  "sim_switch_failed": "Impossibile cambiare SIM."
+  "sim_switch_failed": "Impossibile cambiare SIM.",
+  "dhcp_busy": "Il failover DNS è attivo. Riprova tra qualche minuto.",
+  "dhcp_invalid_pool": "Il pool di indirizzi deve rientrare nella sottorete LAN",
+  "dhcp_invalid_leasetime": "La durata del lease deve essere tra 2 minuti e 7 giorni",
+  "invalid_request": "Nella richiesta manca un campo obbligatorio",
+  "invalid_mac": "Non è un indirizzo MAC di dispositivo utilizzabile",
+  "internal_error": "Al router manca un componente necessario",
+  "block_self": "Non puoi bloccare il dispositivo che stai usando",
+  "block_router": "Questo indirizzo appartiene al router",
+  "block_list_full": "L'elenco dei blocchi è pieno",
+  "block_apply_failed": "Il firewall non ha applicato la modifica",
+  "network_error": "Impossibile raggiungere il router. Controlla la connessione e riprova."
 }

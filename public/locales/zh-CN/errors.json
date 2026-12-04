@@ -232,5 +232,16 @@
   "invalid_reset_day": "请选择 1 至 28 之间的重置日。",
   "nothing_to_set": "没有可保存的额度更改。",
   "ota_insufficient_space": "调制解调器的可用空间不足，无法安装更新。请释放空间后重试。",
-  "sim_switch_failed": "无法切换 SIM。"
+  "sim_switch_failed": "无法切换 SIM。",
+  "dhcp_busy": "DNS 故障转移正在进行中，请几分钟后再试。",
+  "dhcp_invalid_pool": "地址池必须位于 LAN 子网内",
+  "dhcp_invalid_leasetime": "租期必须在 2 分钟到 7 天之间",
+  "invalid_request": "请求缺少必填字段",
+  "invalid_mac": "这不是可用的设备 MAC 地址",
+  "internal_error": "路由器缺少此功能所需的组件",
+  "block_self": "不能屏蔽您正在使用的设备",
+  "block_router": "该地址属于路由器本身",
+  "block_list_full": "屏蔽列表已满",
+  "block_apply_failed": "防火墙未能应用此更改",
+  "network_error": "无法连接到路由器，请检查连接后重试。"
 }

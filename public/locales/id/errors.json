@@ -227,5 +227,16 @@
   "invalid_reset_day": "Pilih hari reset dari 1 sampai 28.",
   "nothing_to_set": "Tidak ada perubahan kuota untuk disimpan.",
   "ota_insufficient_space": "Ruang kosong di modem tidak cukup untuk memasang pembaruan. Kosongkan ruang lalu coba lagi.",
-  "sim_switch_failed": "SIM tidak dapat dialihkan."
+  "sim_switch_failed": "SIM tidak dapat dialihkan.",
+  "dhcp_busy": "Failover DNS sedang aktif. Coba lagi dalam beberapa menit.",
+  "dhcp_invalid_pool": "Rentang alamat harus berada di dalam subnet LAN",
+  "dhcp_invalid_leasetime": "Waktu sewa harus antara 2 menit dan 7 hari",
+  "invalid_request": "Permintaan tidak memiliki kolom yang wajib",
+  "invalid_mac": "Itu bukan alamat MAC perangkat yang dapat digunakan",
+  "internal_error": "Router tidak memiliki komponen yang diperlukan",
+  "block_self": "Anda tidak dapat memblokir perangkat yang sedang Anda gunakan",
+  "block_router": "Alamat itu milik router",
+  "block_list_full": "Daftar blokir sudah penuh",
+  "block_apply_failed": "Firewall tidak menerapkan perubahan",
+  "network_error": "Tidak dapat menjangkau router. Periksa koneksi lalu coba lagi."
 }
